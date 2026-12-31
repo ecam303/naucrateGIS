@@ -1,0 +1,36 @@
+// v0.9.18: the "Why is it slow?" advice (app/js/slow.js, diagnose) on made-up measurements whose answer is known.
+import { diagnose, builtInGpu } from '../app/js/slow.js';
+let ok = 0, bad = 0;
+const check = (n, c, i = '') => { c ? ok++ : bad++; console.log((c ? 'PASS ' : 'FAIL ') + n + (i ? `  [${i}]` : '')); };
+const base = { frameMs: 8, gpu: 'NVIDIA GeForce RTX 3060', tris: 1e6, drawn: 1e6, calls: 80, models: [{ name: 'A', tris: 5e5 }, { name: 'B', tris: 5e5 }], gpuBytes: 2e8, dbMs: 40, dpr: 1 };
+const text = a => a.map(x => x.text).join(' | ');
+let r = diagnose(base);
+check('a healthy scene says nothing stands out', r.length === 1 && r[0].level === 'info', text(r));
+r = diagnose({ ...base, gpu: 'Google SwiftShader', frameMs: 400 });
+check('software drawing is the first and only picture advice', r[0].level === 'bad' && /graphics card/.test(r[0].text) && !r.some(x => /per second\. Smooth/.test(x.text)), text(r));
+r = diagnose({ ...base, frameMs: 90 });
+check('a slow picture on a real graphics card is reported with frames per second', r.some(x => x.level === 'bad' && /11 per second/.test(x.text)), text(r));
+r = diagnose({ ...base, frameMs: 30 });
+check('a middling picture is only a warning', r.some(x => x.level === 'warn' && /33 per second/.test(x.text)) && !r.some(x => x.level === 'bad'), text(r));
+r = diagnose({ ...base, drawn: 15e6 });
+check('15 M triangles says to hide models or lower the detail setting', r.some(x => x.level === 'bad' && /15\.0 M/.test(x.text) && /Detail by distance/.test(x.text)), text(r));
+r = diagnose({ ...base, models: [{ name: 'Big house', tris: 6e6 }, { name: 'a', tris: 5e5 }, { name: 'b', tris: 5e5 }] });
+check('one model that is most of the load is named', r.some(x => /Big house/.test(x.text) && /86 %/.test(x.text)), text(r));
+r = diagnose({ ...base, gpuBytes: 3 * 2 ** 30 });
+check('3 GB of graphics memory is a bad sign', r.some(x => x.level === 'bad' && /3\.0 GB/.test(x.text)), text(r));
+r = diagnose({ ...base, dbMs: 1500 });
+check('a slow database is said to affect records, not the 3D view', r.some(x => /1500 ms/.test(x.text) && /3D view will not/.test(x.text)), text(r));
+r = diagnose({ ...base, dbMs: null, calls: 5000, heapUsed: 80, heapLimit: 100 });
+check('very many drawing steps and nearly full browser memory are both reported', r.some(x => /5000 separate/.test(x.text)) && r.some(x => /80 %/.test(x.text)), text(r));
+r = diagnose({ ...base, gpu: 'Google SwiftShader', frameMs: 400, drawn: 15e6, dbMs: 2000 });
+check('the worst problems come first', r[0].level === 'bad' && r[r.length - 1].level !== 'bad', r.map(x => x.level).join(','));
+// 0.9.57: a built-in graphics chip is pointed out, with the Windows setting that switches to the separate card
+r = diagnose({ ...base, gpu: 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009BC4) Direct3D11 vs_5_0 ps_5_0, D3D11)', drawn: 0, tris: 0, calls: 0, models: [], gpuBytes: 0 });
+check('a built-in Intel chip gets the Windows graphics setting, and not "nothing stands out"', r.length === 1 && r[0].level === 'warn' && /Windows Settings, System, Display, Graphics/.test(r[0].text) && /High performance/.test(r[0].text), text(r));
+const builtIn = ['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', 'ANGLE (Intel, Intel(R) HD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', 'ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)'];
+check('Intel HD / Iris and AMD built-in chips are recognised', builtIn.every(builtInGpu), builtIn.filter(g => !builtInGpu(g)).join(' ; '));
+const separate = ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)', 'ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)', 'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', 'Google SwiftShader', '', undefined];
+check('separate cards, Apple chips, software drawing and an unknown card are not', separate.every(g => !builtInGpu(g)), separate.filter(builtInGpu).join(' ; '));
+r = diagnose({ ...base, gpu: 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', frameMs: 90 });
+check('with a slow picture the built-in chip is still named, after the bad news', r[0].level === 'bad' && r.some(x => x.level === 'warn' && /built into the processor/.test(x.text)), text(r));
+console.log(`${ok}/${ok + bad} passed`); process.exit(bad ? 1 : 0);

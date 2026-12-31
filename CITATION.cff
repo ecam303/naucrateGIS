@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use Naucrate GIS in your research, please cite it as below."
+title: "Naucrate GIS (web3dgis): an open-source browser-based 3D GIS for excavation archives"
+type: software
+authors:
+  - family-names: Campbell
+    given-names: Rosie
+    orcid: https://orcid.org/0000-0002-1886-3985
+version: 0.9.62
+date-released: 2026-12-10
+license: GPL-3.0-or-later
+repository-code: https://github.com/ecam303/naucrateGIS
+keywords:
+  - archaeology
+  - 3D GIS
+  - photogrammetry
+  - excavation
+  - PostGIS
+  - WebGL
+abstract: >-
+  Naucrate GIS is a browser-based 3D GIS for excavation archives. It loads thousands of
+  photogrammetric context models from the user's own disk, links them to the records of a
+  PostgreSQL/PostGIS excavation database (read-only), and offers non-destructive alignment,
+  cropping and division of models into contexts, sections, Harris matrices, volumes, find
+  densities and publication layouts. First developed for the Keros Project. Contributors are credited in
+  CONTRIBUTORS.md.

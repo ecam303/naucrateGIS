@@ -1,0 +1,24 @@
+// Run: node tests/v0158_plain_names_test.mjs   (plain-number folder names link to their context)
+import { applyKeyRule, nameParam, DEFAULT_NAMING, describeModel } from '../app/js/modelnames.js';
+let ok=0,bad=0; const t=(n,c,i='')=>{(c?ok++:bad++);console.log((c?'PASS ':'FAIL ')+n+(i?'  ['+i+']':''))};
+const ex={trench:'F'};
+const k=(n)=>applyKeyRule(n,DEFAULT_NAMING,ex);
+t('9 -> F/9',k('9')==='F/9',k('9')); t('10 -> F/10',k('10')==='F/10');
+t('21 22 -> F/22 (opening)',k('21 22')==='F/22',k('21 22')); t('21_22 and 21-22',k('21_22')==='F/22'&&k('21-22')==='F/22');
+t('closing of "21 22" is 21',nameParam('{1}','21 22',DEFAULT_NAMING,ex)==='21');
+t('closing of "9" is empty',nameParam('{1}','9',DEFAULT_NAMING,ex)==='');
+t('9asu2 -> F/9',k('9asu2')==='F/9');
+t('34b35a still F/35',k('34b35a')==='F/35');
+t('43B_61A still 61',applyKeyRule('D26-P_43B_61A-model',DEFAULT_NAMING,{trench:'P'})==='P/61');
+t('names that are not numbers stay as they are',k('V_SoS')==='V_SoS'&&k('end of season')==='end of season');
+t('switch off',applyKeyRule('9',{...DEFAULT_NAMING,plain:false},ex)==='9');
+const d=describeModel({dir:'models/TrenchF/21 22',stem:'21 22'},'auto',DEFAULT_NAMING,'x',true);
+t('model in TrenchF/21 22 -> group TrenchF, key F/22',d.group==='models/TrenchF'&&d.key==='F/22',JSON.stringify(d));
+const kn=(n)=>applyKeyRule(n,DEFAULT_NAMING,{trench:'N'});
+t('N6 -> N/6',kn('N6')==='N/6',kn('N6')); t('N10 and n_11',kn('N10')==='N/10'&&kn('n_11')==='N/11');
+t('N5 N6 -> N/6, closing 5',kn('N5 N6')==='N/6'&&nameParam('{1}','N5 N6',DEFAULT_NAMING,{trench:'N'})==='5');
+t('N_drain stays',kn('N_drain')==='N_drain'); t('162a and 126 unchanged',kn('162a')==='N/162'&&kn('126')==='N/126');
+t('two letters are not read (TT30)',kn('TT30')==='TT30');
+const d2=describeModel({dir:'models/TrenchN/N6',stem:'N6'},'auto',DEFAULT_NAMING,'x',true);
+t('folder TrenchN/N6 -> N/6',d2.key==='N/6',JSON.stringify(d2));
+console.log(ok+'/'+(ok+bad));

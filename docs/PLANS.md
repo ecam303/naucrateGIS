@@ -1,0 +1,34 @@
+# Plans & levels (in the Plan Studio tab)
+
+Turns legacy plans (scans, drawings) and their levels into 3D data. Open it from the **Plan Studio** tab: question 1, "plan". The **← Plan Studio** button goes back.
+
+## What it does now
+1. **Plans in this session** (a working list in the left panel). Choose one or more files: JPEG, PNG, WebP, BMP, GIF, TIFF, SVG, DXF, **DWG** and **PDF**. Each is added to the list, the newest on top.
+   - Pictures are shown as they are (a TIFF at most 4096 px wide; its coordinates stay in the file's own pixels).
+   - SVG, DXF and DWG are read as drawings with their layers, in the drawing's own units. A DWG is read by GNU LibreDWG (lines, polylines with arcs, arcs, circles, ellipses, splines, texts, and blocks); hatches, dimensions, images and 3D solids are not drawn. The DWG reader is about 8 MB and loads the first time a DWG is opened.
+   - A PDF is drawn page by page; **each page becomes its own plan** (a picture at most 4096 px on its long side). The page size in millimetres is shown. The scale of a plotted PDF is never guessed: it comes from control points, like a scan.
+   - `.ai`, `.ait` and PSD are not read: the studio says so and asks for PDF, SVG, DXF or an image.
+2. **Work on one, look at several.** Click a plan's name to work on it. Each plan keeps its own control points, outlines, levels, finds and fit method. For every plan you can:
+   - **tick** it to show or hide it;
+   - set **see-through** (how transparent it is) to overlay it on another;
+   - move it **up or down**: the top of the list is drawn on top;
+   - remove it (×).
+   A plan that is **on the ground** (2+ control points with E and N, 3 for the stretch / shear fit) shows "✓ on the ground". All the ticked plans that are on the ground are drawn together in the work area, placed by their real-world positions, so a plan, a section and a drawing can be laid over each other and checked back and forth. A plan that is not on the ground cannot be overlaid; the studio says so on the canvas.
+3. **Turn the view.** *⟲ 90°*, *⟳ 90°*, *180°*, a typed angle, and *Reset* turn the plan so a sideways scan reads the right way up. Turning only changes how the plan is shown: control points and marks keep the plan's own coordinates, so nothing already placed moves. *Straighten* turns the plan so a line you click along (two clicks) becomes level.
+4. **Put it on the ground**: click control points on the plan (*Control point*) and type their E / X and N / Y (project coordinates, E = easting = X, N = northing = Y), or press **Choose from map** (or a row's **Map** button): the studio steps aside, you zoom to a trench or layer in the viewer and click the real place on a 3D model, and the point's coordinates are taken from it. *Move, turn, one scale* needs 2 points (more are averaged); *also stretch / shear* needs 3. The studio shows how far each point is off and the typical error.
+   **Assign to trench**: the plan's trench (the project's trenches are offered). Outlines with no trench get it, new outlines are drawn into it, a cropped plan inherits the outline's trench; *Apply to all outlines* overwrites.
+5. **Context outlines**: click around a context (*Outline*), with its number, trench and (optionally) bottom level, on a **layer** (default *Contexts*; use others such as *Trench outline*). The panel lists the layers with show / hide. Only *Contexts* gets surfaces from levels; other layers are exported as flat polygon layers. From a drawing, *Closed shapes of the ticked layers → outlines* does it for you (a short text inside a shape becomes its context number).
+   **Crop to layer** (button on each layer): cuts the plan to that layer's outlines and adds the result as a new plan, on the ground at once (control points carried over). A picture is cut to the outline's box and made see-through outside the outline (tick box); a drawing keeps the parts of lines and the texts inside. Use it, for example, to cut a trench out of a site plan using the *Trench outline* layer. Levels, finds and outlines stay on the original, so nothing is exported twice.
+6. **Levels**: click where a level is written (*Level*) with the value in "Next level", or work one out (benchmark + backsight − foresight, or depth below a datum), or paste a level book (along baseline / offset / level, or E / N / level). From a drawing, texts that look like levels become level points.
+7. **Surfaces**: each outline gets a top surface from the levels inside it: none, flat (1–2 levels), or a best-fit sloping plane (3+ levels; slope and direction are reported). With a bottom level it also gets thickness and volume.
+8. **Finds**: click where one is plotted. Its height is the level you give it, or else the outline's surface at that spot.
+9. **Result**: *Add to layers* adds the layers (levels, context outlines with top surface, finds) of **every plan that is on the ground** to the project, *Download table (CSV)* writes the same as one table. Every row says where its height came from and how sure it is: *read from plan*, *derived (plane of 3–4 / 5+ levels)*, *estimated (flat)*, *level given*, *no height*. Rows carry `model_key` (trench/context) and the plan's name.
+10. **Session**: *Save session* writes every plan's control points, outlines, levels, finds, turn, see-through and visibility to a small file (the pictures themselves are not stored). *Open session* brings them back: marks go to the loaded plan of the same name, and those for plans not loaded yet wait and are applied as soon as that plan is added. Files saved by earlier versions (one plan) still open.
+
+## What it does not do yet
+Reading `.ai`/`.ait` and PSD; PDF vector content (pages are drawn to a picture, not read as lines); DWG hatches, dimensions and 3D solids; OCR of written levels on scans; semi-automatic outlining of scans; context bottoms from the context below (Harris matrix); extruded solids; datum reconciliation between seasons; writing to the database; stacking plans in 3D (the overlay is flat, on the ground).
+
+## Honest limits
+A height made from levels on a plan is an interpolation, not a measurement. Surveyed heights are never overwritten: the layers are new layers, and every value carries its confidence class. Compound SVG paths written with relative moves (`m`) are read as one line. A drawn overlay is only as good as each plan's control points: check the "off by" values before trusting how two plans line up.
+
+The calculations are in `app/js/plans.js` (tested without a browser in `tests/plans_math.mjs`), the DWG conversion in `app/js/cadread.js` (`tests/cadread_math.mjs`, with a real DWG), the cropping geometry in `app/js/cropmath.js` (`tests/cropmath.mjs`), the screen in `app/js/plansstudio.js` (`tests/v0276_plans_studio.py`, `tests/v0299_plans_multi.py`, `tests/v0300_crop_to_layer.py`).

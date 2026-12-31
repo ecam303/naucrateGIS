@@ -1,0 +1,248 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Naucrate GIS: layer definitions for the starter tables (tools/starter_schema.sql, schema "naucrate").
+#
+# Used automatically when config.toml has no [layers] of its own and the connected database has the
+# starter tables. To change something, copy the blocks you need into config.toml and edit them there
+# (config.toml is yours and is never touched by an update; this file is replaced by updates).
+#
+# Keys are text with a letter in front (c12 = context 12, u5 = sub-unit 5, f3 = find 3) so that a bag
+# linked to "sub-unit 5" can never be taken for "context 5". The internal layer names (contexts, asus,
+# artefacts, context_polygons, trenches) are the ones the program looks for; the labels are what is shown.
+# Only SELECTs: the viewer never writes. A literal percent sign in SQL is written twice.
+
+[project_defaults]
+# A model's file or folder name -> the context it records: the last number in the name, inside the
+# nearest folder called "Trench<code>", leading zeros dropped. TrenchA/context_012.obj -> "A/12". Change it in the project file
+# or here in config.toml if your models are named differently.
+key_pattern = '0*(\d+)(?!.*\d)'
+key_template = "{trench}/{1}"
+join_layer = "contexts"
+join_field = "model_key"
+layers = [
+  { layer = "artefacts", name = "{word:Finds}", color = "#e8593c" },
+  { layer = "asus", name = "{word:Unit} polygons", color = "#f2c14e" },
+]
+
+[project_defaults.styles.artefacts]
+by = "category"
+
+[layers.contexts]
+label = "{word:Contexts}"
+id = "uuid"
+sql = '''
+SELECT 'c' || c.id AS uuid, t.code || '/' || c.number AS model_key, t.code AS trench, c.number AS identifier,
+       c.title, c.description, c.opened, c.closed, c.phase, c.status, c.context_type, c.interpretation
+FROM naucrate.context c JOIN naucrate.trench t ON t.id = c.trench_id
+'''
+[layers.contexts.popup]
+title = ["Trench {trench}, {word:context} {identifier}: {title}", "Trench {trench}, {word:context} {identifier}", "{word:Context} {identifier}"]
+[layers.contexts.related.photos]
+label = "Photos"
+image = "thumb"
+full = "full"
+caption = "caption"
+sql = '''
+SELECT coalesce(p.thumbnail_url, p.url) AS thumb, p.url AS full, p.caption
+FROM naucrate.photo p
+LEFT JOIN naucrate.unit u ON u.id = p.unit_id
+WHERE 'c' || coalesce(p.context_id, u.context_id) = %(value)s
+ORDER BY p.taken, p.id
+'''
+[layers.contexts.related.finds]
+label = "{word:Finds}"
+table = true
+collapsed = true
+sql = '''
+SELECT f.identifier, f.category, f.material, f.object_type, f.description
+FROM naucrate.find f
+LEFT JOIN naucrate.unit u ON u.id = f.unit_id
+WHERE 'c' || coalesce(f.context_id, u.context_id) = %(value)s
+ORDER BY f.identifier
+'''
+[layers.contexts.related.collected]
+label = "Bags and samples"
+table = true
+collapsed = true
+sql = '''
+SELECT 'bag' AS kind, b.identifier, b.material AS what, b.object_count AS count, b.weight_g
+FROM naucrate.bag b LEFT JOIN naucrate.unit u ON u.id = b.unit_id
+WHERE 'c' || coalesce(b.context_id, u.context_id) = %(value)s
+UNION ALL
+SELECT 'sample', s.identifier, s.sample_type, NULL, NULL
+FROM naucrate.sample s LEFT JOIN naucrate.unit u ON u.id = s.unit_id
+WHERE 'c' || coalesce(s.context_id, u.context_id) = %(value)s
+ORDER BY 1, 2
+'''
+
+[layers.asus]
+label = "{word:Units}"
+id = "uuid"
+geom = "geom"
+drape = true
+drape_by = "context_key"
+sql = '''
+SELECT 'u' || u.id AS uuid, u.id, c.number || '*' || u.number AS asu,
+       t.code || '/' || c.number || '*' || u.number AS asu_key, t.code AS trench, c.number AS context,
+       t.code || '/' || c.number AS context_key, 'c' || c.id AS context_uuid,
+       u.title, u.description, u.opened, u.closed, u.geom
+FROM naucrate.unit u
+JOIN naucrate.context c ON c.id = u.context_id
+JOIN naucrate.trench t ON t.id = c.trench_id
+'''
+[layers.asus.edit]
+table = "naucrate.unit"
+key = "id"
+geom = "geom"
+[layers.asus.popup]
+title = ["{word:Unit} {asu} (trench {trench})", "{word:Unit} {asu}"]
+[layers.asus.context_link]
+layer = "contexts"
+from = "context_uuid"
+field = "uuid"
+label = "Open {word:context} {context} (trench {trench})"
+[layers.asus.related.photos]
+label = "Photos"
+image = "thumb"
+full = "full"
+caption = "caption"
+sql = '''
+SELECT coalesce(p.thumbnail_url, p.url) AS thumb, p.url AS full, p.caption
+FROM naucrate.photo p WHERE 'u' || p.unit_id = %(value)s ORDER BY p.taken, p.id
+'''
+
+[layers.artefacts]
+label = "{word:Finds}"
+id = "uuid"
+geom = "geom"
+single_point = true
+estimate_z = true
+estimate_xy = true
+sql = '''
+SELECT 'f' || f.id AS uuid, f.identifier, f.category, f.material, f.object_type, f.description, f.date_found,
+       f.length_mm, f.width_mm, f.height_mm, f.weight_g,
+       t.code AS trench, c.number || coalesce('*' || u.number, '') AS asu, c.number AS context,
+       t.code || '/' || c.number AS context_key, 'c' || c.id AS context_uuid, 'u' || u.id AS asu_uuid, f.geom
+FROM naucrate.find f
+LEFT JOIN naucrate.unit u ON u.id = f.unit_id
+LEFT JOIN naucrate.context c ON c.id = coalesce(f.context_id, u.context_id)
+LEFT JOIN naucrate.trench t ON t.id = c.trench_id
+'''
+[layers.artefacts.popup]
+title = "{word:Find} {identifier}"
+[layers.artefacts.context_link]
+layer = "contexts"
+from = "context_uuid"
+field = "uuid"
+label = "Open {word:context} {context} (trench {trench})"
+[layers.artefacts.related.photos]
+label = "Photos"
+image = "thumb"
+full = "full"
+caption = "caption"
+sql = '''
+SELECT coalesce(p.thumbnail_url, p.url) AS thumb, p.url AS full, p.caption
+FROM naucrate.photo p WHERE 'f' || p.find_id = %(value)s ORDER BY p.taken, p.id
+'''
+
+# A context's outline: its own, else its sub-units' outlines together.
+[layers.context_polygons]
+label = "{word:Context} polygons"
+id = "uuid"
+geom = "geom"
+drape = true
+drape_by = "context_key"
+sql = '''
+SELECT 'c' || c.id AS uuid, c.id, t.code AS trench, c.number AS context, t.code || '/' || c.number AS context_key,
+       c.title, c.context_type, c.phase, c.status, c.opened, c.closed,
+       CASE WHEN c.geom IS NOT NULL THEN 'context outline' ELSE 'sub-unit outlines' END AS outline_from,
+       coalesce(c.geom, ug.geom) AS geom
+FROM naucrate.context c
+JOIN naucrate.trench t ON t.id = c.trench_id
+LEFT JOIN (SELECT context_id, ST_Collect(geom) AS geom FROM naucrate.unit WHERE geom IS NOT NULL GROUP BY context_id) ug
+       ON ug.context_id = c.id
+WHERE coalesce(c.geom, ug.geom) IS NOT NULL
+'''
+[layers.context_polygons.edit]
+table = "naucrate.context"
+key = "id"
+geom = "geom"
+only_when = { outline_from = "context outline" }
+[layers.context_polygons.popup]
+title = ["{word:Context} {context} (trench {trench}): {title}", "{word:Context} {context} (trench {trench})", "{word:Context} {context}"]
+[layers.context_polygons.context_link]
+layer = "contexts"
+from = "uuid"
+field = "uuid"
+label = "Open {word:context} {context} (trench {trench})"
+
+[layers.samples]
+label = "Samples"
+id = "uuid"
+geom = "geom"
+single_point = true
+estimate_z = true
+sql = '''
+SELECT 's' || s.id AS uuid, s.identifier, s.sample_type, s.description, s.date_taken,
+       t.code AS trench, c.number AS context, t.code || '/' || c.number AS context_key, 'c' || c.id AS context_uuid, s.geom
+FROM naucrate.sample s
+LEFT JOIN naucrate.unit u ON u.id = s.unit_id
+LEFT JOIN naucrate.context c ON c.id = coalesce(s.context_id, u.context_id)
+LEFT JOIN naucrate.trench t ON t.id = c.trench_id
+WHERE s.geom IS NOT NULL
+'''
+[layers.samples.popup]
+title = "Sample {identifier}"
+[layers.samples.context_link]
+layer = "contexts"
+from = "context_uuid"
+field = "uuid"
+label = "Open {word:context} {context} (trench {trench})"
+
+[layers.trenches]
+label = "Trenches"
+schema = "naucrate"
+table = "trench"
+id = "id"
+geom = "geom"
+[layers.trenches.edit]
+table = "naucrate.trench"
+key = "id"
+geom = "geom"
+
+[layers.topo_points]
+label = "Topo points"
+schema = "naucrate"
+table = "topo_point"
+id = "id"
+geom = "geom"
+
+# Harris matrix: a row of naucrate.stratigraphy means above_id is later than below_id.
+[matrix]
+direction = "parent_above"
+contexts = '''
+SELECT 'c' || c.id AS uuid, c.number AS identifier, c.title, c.description, c.context_type, c.opened
+FROM naucrate.context c JOIN naucrate.trench t ON t.id = c.trench_id AND upper(t.code) = upper(%(trench)s)
+ORDER BY c.number
+'''
+relations = '''
+SELECT 'c' || s.above_id AS parent, 'c' || s.below_id AS child, s.relation
+FROM naucrate.stratigraphy s
+JOIN naucrate.context a ON a.id = s.above_id
+JOIN naucrate.trench t ON t.id = a.trench_id AND upper(t.code) = upper(%(trench)s)
+'''
+
+# Bulk finds: every bag, added up per sub-unit or context, split by material.
+[bulk.bags]
+label = "Bag totals: all materials"
+measure = "sum:objects"
+category = "material"
+sql = '''
+SELECT b.identifier, b.material, b.object_count AS objects, b.weight_g, b.date_collected,
+       coalesce('u' || b.unit_id, 'c' || b.context_id) AS link
+FROM naucrate.bag b
+'''
+
+[trench_list]
+sql = '''
+SELECT t.code, t.project, t.area FROM naucrate.trench t ORDER BY t.code
+'''

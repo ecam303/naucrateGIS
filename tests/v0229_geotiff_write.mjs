@@ -1,0 +1,27 @@
+// v0.9.19: Save as GeoTIFF (app/js/tiffwrite.js): written files read back through geotiff.js with position, EPSG and values intact.
+import { writeGeoTiff } from '../app/js/tiffwrite.js';
+import { fromArrayBuffer } from '../app/vendor/geotiff.js';
+let ok = 0, bad = 0;
+const check = (n, c, i = '') => { c ? ok++ : bad++; console.log((c ? 'PASS ' : 'FAIL ') + n + (i ? `  [${i}]` : '')); };
+const W = 5, H = 3, v = new Float32Array(W * H).map((_, i) => 10 + i * 0.5); v[4] = NaN;
+const dem = { kind: 'dem', width: W, height: H, values: v, bbox: [375600, 4083300, 375610, 4083306], min: 10, max: 17, notes: [] };
+let tiff = await fromArrayBuffer(writeGeoTiff(dem, 32635)), img = await tiff.getImage();
+check('DEM: size', img.getWidth() === W && img.getHeight() === H);
+check('DEM: bounding box', img.getBoundingBox().map(x => +x.toFixed(3)).join() === '375600,4083300,375610,4083306', img.getBoundingBox().join());
+check('DEM: EPSG 32635 in the geokeys', img.getGeoKeys().ProjectedCSTypeGeoKey === 32635, JSON.stringify(img.getGeoKeys()));
+check('DEM: one float band', img.getSamplesPerPixel() === 1 && img.fileDirectory.SampleFormat[0] === 3 && img.getBitsPerSample() === 32);
+const r = await img.readRasters({ interleave: true });
+check('DEM: values kept, no data written as -9999', r[0] === 10 && r[5] === 12.5 && r[4] === -9999 && r[14] === 17, [...r].join());
+check('DEM: GDAL no-data tag', img.getGDALNoData() === -9999);
+const rgba = new Uint8ClampedArray(2 * 2 * 4); rgba.set([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 1, 2, 3, 0]);
+const pic = { kind: 'image', width: 2, height: 2, rgba, bbox: [0, 0, 4, 4], notes: [] };
+tiff = await fromArrayBuffer(writeGeoTiff(pic, 2100)); img = await tiff.getImage();
+const p = await img.readRasters({ interleave: true });
+check('picture: 4 bands, 8 bit', img.getSamplesPerPixel() === 4 && img.getBitsPerSample() === 8);
+check('picture: pixels and transparency kept', [...p].join() === [...rgba].join(), [...p].join());
+check('picture: EPSG 2100 and box', img.getGeoKeys().ProjectedCSTypeGeoKey === 2100 && img.getBoundingBox().join() === '0,0,4,4');
+const big = { kind: 'dem', width: 3000, height: 1500, values: new Float32Array(3000 * 1500).fill(5), bbox: [0, 0, 3000, 1500], min: 5, max: 5, notes: [] };
+tiff = await fromArrayBuffer(writeGeoTiff(big, null)); img = await tiff.getImage();
+check('large DEM: several strips read back whole', img.fileDirectory.StripOffsets.length > 1 && (await img.readRasters({ interleave: true }))[3000 * 1500 - 1] === 5, String(img.fileDirectory.StripOffsets.length));
+check('no EPSG given: still a valid georeferenced file', img.getBoundingBox().join() === '0,0,3000,1500');
+console.log(`${ok}/${ok + bad} passed`); process.exit(bad ? 1 : 0);

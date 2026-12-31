@@ -1,0 +1,1558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naucrate GIS — prototype</title>
+<link rel="icon" id="favicon" href="img/naucrate.ico">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/theme-linocut.css">
+<script type="importmap">
+{ "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/addons/"
+} }
+</script>
+</head>
+<body>
+<dialog id="arc-dlg" class="login-dlg arc-dlg"><form method="dialog">
+    <h2>Archive package</h2>
+    <p class="small muted">One zip of open formats (CSV, GeoPackage, JSON, text) that can be read without this program: for a repository such as Zenodo, an archive, or a colleague. The 3D model files are listed in it, not copied.</p>
+    <p id="arc-counts" class="small"></p>
+    <div class="arc-ticks small">
+      <label><input type="checkbox" id="arc-i-project" checked> The project file</label>
+      <label><input type="checkbox" id="arc-i-layers" checked> Layers (a GeoPackage and a CSV each)</label>
+      <label><input type="checkbox" id="arc-i-tables" checked> Tables (CSV)</label>
+      <label><input type="checkbox" id="arc-i-models" checked> List of the 3D models</label>
+      <label><input type="checkbox" id="arc-i-log" checked> Change log</label>
+    </div>
+    <label class="block">Made by <input id="arc-author" placeholder="your name" autocomplete="off"></label>
+    <label class="block">Licence of the data <input id="arc-licence" list="arc-licences" placeholder="e.g. CC BY 4.0" autocomplete="off"></label>
+    <datalist id="arc-licences"><option value="CC BY 4.0"><option value="CC BY-SA 4.0"><option value="CC BY-NC 4.0"><option value="CC0 1.0"><option value="All rights reserved; not for redistribution"></datalist>
+    <label class="block">Heights are <input id="arc-heights" placeholder="e.g. metres above sea level (EGM2008 geoid)" autocomplete="off"></label>
+    <label class="block">About the project <textarea id="arc-desc" rows="3" placeholder="a few lines for the README: the site, the seasons, who recorded it"></textarea></label>
+    <p id="arc-msg" class="small"></p>
+    <div class="row login-btns"><button type="button" id="arc-cancel" class="small-btn">Close</button><button type="submit" id="arc-go" class="primary">Build and save</button></div>
+  </form></dialog>
+      <dialog id="rs-prop-dlg" class="rs-prop-dlg"><div class="row" style="align-items:center"><b style="flex:1">Raster properties: <span id="rs-prop-title"></span></b><button type="button" class="small-btn" onclick="this.closest('dialog').close()" title="Close">×</button></div>
+        <div id="rs-prop-body" class="small"></div></dialog>
+<dialog id="annot-dlg" class="login-dlg"><form method="dialog">
+    <h2 id="annot-head">New note</h2>
+    <p id="annot-where" class="small muted"></p>
+    <label class="block">Title <input id="annot-title" maxlength="80" placeholder="a few words" autocomplete="off"></label>
+    <label class="block">Note <textarea id="annot-note" rows="5" placeholder="what you see, or want to say, about this spot"></textarea></label>
+    <label class="block">Written by <input id="annot-author" placeholder="your name" autocomplete="off"></label>
+    <div class="row login-btns"><button type="button" id="annot-cancel" class="small-btn">Cancel</button><button type="submit" id="annot-ok" class="primary">OK</button></div>
+  </form></dialog>
+<dialog id="upd-dlg" class="login-dlg upd-dlg">
+  <form method="dialog">
+    <h2 id="upd-title">Naucrate GIS is up to date</h2>
+    <p id="upd-versions" class="small"></p>
+    <div id="upd-notes" class="upd-notes small" hidden></div>
+    <details id="upd-files" class="small" hidden><summary id="upd-files-sum"></summary><ul id="upd-file-list" class="upd-file-list"></ul></details>
+    <p id="upd-warn" class="small upd-warn" hidden></p>
+    <p id="upd-kept" class="small muted" hidden></p>
+    <p id="upd-backup" class="small muted" hidden></p>
+    <div class="row login-btns">
+      <button type="submit" id="upd-close" class="small-btn">Close</button>
+      <button type="button" id="upd-force" class="small-btn" hidden title="Replace the files changed on this computer too; your versions are kept in the backup folder">Update anyway (keep copies)</button>
+      <button type="button" id="upd-reload" class="primary" hidden>Reload now</button>
+      <button type="button" id="upd-relaunch" class="primary" hidden title="Stops the program and starts it again, then reloads this page, so the update takes effect. Save your project first.">Relaunch Naucrate GIS</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="login-dlg" class="login-dlg">
+  <form method="dialog" id="login-form">
+    <div class="login-logos profile-logos" hidden></div>
+    <h2>Connect to the database</h2>
+    <details id="login-conn" class="login-conn">
+      <summary class="small"><span id="login-server"></span></summary>
+      <div class="login-grid small">
+        <label>Server address <input id="login-host" placeholder="db.myproject.org" autocomplete="off" spellcheck="false"></label>
+        <label>Port <input id="login-port" type="number" min="1" max="65535" value="5432"></label>
+        <label>Database name <input id="login-db" placeholder="my_excavation_db" autocomplete="off" spellcheck="false"></label>
+        <label>Security <select id="login-ssl"><option value="">Automatic</option><option value="require">Required (encrypted)</option><option value="verify-full">Required, check the server's certificate</option><option value="disable">Off</option></select></label>
+      </div>
+      <p class="small"><a href="#" id="login-useconfig" hidden>Use the settings in config.toml again</a></p>
+    </details>
+    <label class="small">User name <input id="login-user" autocomplete="username" required></label>
+    <label class="small">Password <input id="login-pass" type="password" autocomplete="current-password" required></label>
+    <label class="small check"><input type="checkbox" id="login-remember"> Remember on this computer</label>
+    <p class="small muted" id="login-remember-note"></p>
+    <p class="small bad-text" id="login-msg" role="alert"></p>
+    <div class="row login-btns">
+      <button type="button" id="login-skip" class="small-btn">Continue without database</button>
+      <button type="submit" id="login-go" class="primary">Connect</button>
+    </div>
+    <p class="small"><a href="#" id="login-forget" hidden>Forget the saved login</a></p>
+  </form>
+</dialog>
+<!-- Projects kept in IKAROS (ikaros-mima#150): the hosted copy only (03a-ikaros-projects.js) -->
+<dialog id="ik-save-dlg" class="login-dlg ik-dlg">
+  <form method="dialog" id="ik-save-form">
+    <h2 id="ik-save-title">Save to {database}</h2>
+    <p class="small muted" id="ik-save-note"></p>
+    <label class="small">Project name <input id="ik-name" required maxlength="200" placeholder="{ex.project}"></label>
+    <label class="small">Description <input id="ik-desc" maxlength="2000" placeholder="what it is for (optional)"></label>
+    <fieldset class="small np-db"><legend>Who sees it</legend>
+      <label class="check"><input type="radio" name="ik-scope" value="personal" checked> <span>Only me<br><span class="muted">and the administrators of {database}</span></span></label>
+      <label class="check"><input type="radio" name="ik-scope" value="shared"> <span>Everyone signed in to {database}<br><span class="muted">they can open it and save their own copy; only you change it</span></span></label>
+    </fieldset>
+    <label class="small check"><input type="checkbox" id="ik-start"> <span>Open this project when I start Naucrate</span></label>
+    <p class="small bad-text" id="ik-save-msg" role="alert"></p>
+    <div class="row login-btns ik-btns">
+      <button type="button" id="ik-cancel" class="small-btn">Cancel</button>
+      <button type="button" id="ik-folder" class="small-btn" title="Save the project into a folder on this computer instead, which is how 3D models are added (Chrome / Edge)">Into a folder instead…</button>
+      <button type="button" id="ik-as-new" class="small-btn" hidden>Save as a new project</button>
+      <button type="submit" id="ik-go" class="primary">Save to {database}</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="ik-open-dlg" class="login-dlg ik-dlg ik-open-dlg">
+  <form method="dialog">
+    <div class="row" style="align-items:center"><h2 style="flex:1">Projects in {database}</h2><button type="button" class="small-btn" id="ik-open-close" title="Close">×</button></div>
+    <p class="small muted">Your own projects, the ones shared with everyone, and, marked, the one you start with and the site's default (for everyone who has not chosen their own). {Database} also keeps earlier versions of each project.</p>
+    <div id="ik-list" class="ik-list small">Reading the list…</div>
+    <p class="small bad-text" id="ik-open-msg" role="alert"></p>
+    <div class="row login-btns"><button type="button" id="ik-blank" class="small-btn" title="{Database}'s layers, with no folder and nothing saved yet">Start a new project</button><button type="button" id="ik-open-done" class="primary">Close</button></div>
+  </form>
+</dialog>
+<dialog id="new-dlg" class="login-dlg">
+  <form method="dialog" id="new-form">
+    <h2>New project</h2>
+    <label class="small">Project name <input id="np-name" required placeholder="{ex.project}"></label>
+    <div class="small" style="margin:8px 0">Folder <button type="button" id="np-folder" class="small-btn">Choose folder…</button>
+      <div id="np-folder-name" class="muted">The project file is saved in this folder. It can be empty, or already hold your models.</div></div>
+    <label class="small">Coordinate system <select id="np-crs" class="crs-select"></select></label>
+    <label class="small" id="np-crs-other-row" hidden>EPSG code of your site grid (metres) <input id="np-crs-other" type="number" min="1024" max="998999" placeholder="e.g. 32635" style="width:9em"></label>
+    <div class="muted small" style="margin:-2px 0 6px">The grid everything is shown and measured in. Models and rasters with a different one (.prj / GeoTIFF tag) are reprojected into it while loading. Choose it now: alignments, cuts and measurements are kept in it.</div>
+    <details class="scope-box" id="np-words-box"><summary><b>Your words</b> <span class="muted small">optional: what you call a context, a part of one, and a find on your site</span></summary><div id="np-words-host"></div></details>
+    <fieldset class="small np-db"><legend>Database</legend>
+      <label class="check"><input type="radio" name="np-db" value="server" checked> <span>A project database <span id="np-db-name" class="muted"></span><br><span class="muted">records, {finds}, polygons, photos from a PostgreSQL / PostGIS server (read-only)</span></span></label>
+      <div id="np-dbconn" class="np-conn small" hidden>
+        <div class="login-grid">
+          <label>Server address <input id="np-host" placeholder="db.myproject.org or an IP address" autocomplete="off" spellcheck="false"></label>
+          <label>Port <input id="np-port" type="number" min="1" max="65535" value="5432"></label>
+          <label>Database name <input id="np-dbn" placeholder="my_excavation_db" autocomplete="off" spellcheck="false"></label>
+          <label>Security <select id="np-ssl"><option value="">Automatic</option><option value="require">Required (encrypted)</option><option value="verify-full">Required, check the server's certificate</option><option value="disable">Off</option></select></label>
+          <label>User name <input id="np-user" autocomplete="username" spellcheck="false"></label>
+          <label>Password <input id="np-pass" type="password" autocomplete="current-password"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="np-remember"> <span>Remember this login on this computer (encrypted for your Windows account)</span></label>
+        <div class="row"><button type="button" id="np-test" class="small-btn">Test connection</button> <span id="np-testmsg" class="np-testmsg"></span></div>
+      </div>
+      <label class="check"><input type="radio" name="np-db" value="none"> <span>No database: a 3D GIS of my own files<br><span class="muted">models, shapefiles, rasters; can be connected later</span></span></label>
+    </fieldset>
+    <p class="small bad-text" id="np-msg" role="alert"></p>
+    <div class="row login-btns"><button type="button" id="np-cancel" class="small-btn">Cancel</button><button type="submit" id="np-go" class="primary" disabled>Create project</button></div>
+  </form>
+</dialog>
+<div id="app">
+  <!-- ===================== Ribbon (ArcGIS Pro style tabs) ===================== -->
+  <div id="lock-banner" class="lock-banner" hidden><span id="lock-text"></span> <button type="button" id="lock-takeover" class="small-btn">Take over</button></div>
+  <header id="ribbon">
+    <div class="topline">
+      <div class="brand"><img class="app-icon" src="img/naucrate_logo.png" alt="Naucrate GIS"><span class="logo">Naucrate GIS</span><span class="ver">prototype v{version} · {subtitle}</span></div>
+      <div class="orgs profile-logos" data-links="1" hidden></div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button type="button" id="side-toggle-top" class="side-top" aria-pressed="true" title="Hide / show the Layers (Contents) panel on the left. Shortcut: Ctrl+B">☰ Layers<span id="side-saved" class="side-saved" hidden></span></button>
+      <button class="tab active" data-tab="project">Project</button>
+      <button class="tab" data-tab="symbology">Symbology</button>
+      <button class="tab" data-tab="edit">Edit</button>
+      <button class="tab" data-tab="query">Query</button>
+      <button class="tab" data-tab="analysis">Analysis</button>
+      <button class="tab" data-tab="charts">Charts</button>
+      <button class="tab" data-tab="corr">Correlations</button>
+      <button class="tab" data-tab="landscape">Landscape</button>
+      <button class="tab" data-tab="layout">Layout</button>
+      <button class="tab" data-tab="objects">Objects</button>
+      <button class="tab" data-tab="architecture">Architecture</button>
+      <button class="tab" data-tab="micro">Sections</button>
+      <button class="tab" data-tab="annot">Annotations</button>
+      <button class="tab" data-tab="old" id="tab-old">Plan Studio</button>
+      <button class="tab" data-tab="worklist" id="tab-worklist">Work list</button>
+    </nav>
+    <div class="ribbon-body">
+      <div class="rtab" data-tab="project">
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-new" title="Start a blank project in a folder of your choice, with or without the database">New project…</button>
+          <button id="btn-open" class="primary">Open folder…</button>
+          <button id="btn-reopen" hidden>Reopen last</button>
+          <button id="btn-ik-open" hidden title="Projects kept in {database}: your own, and the ones shared with everyone">Open from {database}…</button>
+          <button id="btn-relink" title="Linked model folders moved to another disk or computer (for example the NAS)? Choose one search folder and the program finds every linked folder below it, checks it, and relinks them together">Relink folders…</button>
+          <button id="btn-match" title="Temporary helper: {finds} the trench of end-of-season and other models that sit in a plain folder, from their file names, and moves them there (only in this project; no file is moved)">Match models to trenches…</button>
+          <button id="btn-field" title="Keep chosen models on this device for use on site, where the model folders cannot be reached">Field models…</button>
+          <button id="btn-save" disabled>Save</button>
+          <button id="btn-ik-save" disabled hidden title="Save this project in {database} under a name, for yourself or for everyone; or into a folder">Save to {database}…</button>
+          <button id="btn-close" disabled title="Close this project and disconnect from the database (closing the browser tab or window disconnects too)">Close project</button>
+        </div><span class="rlabel">Project</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-add3d" disabled title="Copy an OBJ (with its MTL and textures) into the project folder">Add 3D files…</button>
+          <button id="btn-rasters" disabled title="DEMs and orthophotos from file (GeoTIFF, or JPG/PNG with a world file)">Rasters…</button>
+          <button id="btn-shapes" disabled title="Shapes from shapefiles or GeoPackages (points, lines, polygons, with Z) made in ArcGIS / QGIS">Shapes…</button>
+                  <button id="btn-tables" disabled title="Spreadsheets and old-database exports (CSV, Excel, DBF, FileMaker XML) as tables of the project">Tables…</button>
+                  <button id="btn-export-shapes" disabled title="Save a shapes layer (your own, or one a tool made) as a shapefile, GeoPackage, GeoJSON or CSV for ArcGIS Pro / QGIS">Export shapes…</button>
+                  <button id="btn-archive" disabled title="One zip for an archive or a colleague: the project file, every layer and table in open formats, the list of 3D models, the change log, a data dictionary, a README and checksums">Archive package…</button>
+        </div><span class="rlabel">Data</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-bookmark">Save view</button>
+          <select id="bookmark-select" title="Go to a saved view"><option value="">Saved views…</option></select>
+          <button id="btn-bookmarks-manage" class="small-btn" title="Rename or delete saved views">Manage</button>
+          <button id="btn-zoom-all">Zoom to all</button>
+        </div><span class="rlabel">Navigate</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-changelog" disabled title="What was done to this project, when and by whom (alignments, cuts, links, imports…), with a CSV export">Change log</button>
+          <button id="btn-health" disabled title="What still needs fixing in this project: missing files, unlinked or unaligned models, {contexts} without a model, bad vertices">Project health</button>
+          <button id="btn-dupes" disabled title="{Contexts} that have more than one model: look at each one and keep, remove or reassign">Duplicate models</button>
+        </div><span class="rlabel">Check</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-settings">Settings</button>
+        </div><span class="rlabel">Settings</span></div>
+      </div>
+      <div class="rtab" data-tab="layout" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-layout" class="primary" disabled title="The page editor: map, title, legend, scale bar, north arrow, logos, your own text and boxes; export PNG, JPG or PDF">Open layout editor</button>
+          <button id="btn-layout-new" disabled title="A new layout with the standard items, from the view as it is now">New layout</button>
+          <select id="lo-quick" hidden title="Layouts of this project"></select>
+        </div><span class="rlabel">Print layouts</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-view-jpg" disabled title="The 3D view as it is, as a JPG at twice the screen resolution, with labels and a caption (no page)">View as JPG</button>
+        </div><span class="rlabel">Quick export</span></div>
+      </div>
+      <div class="rtab" data-tab="annot" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <button id="annot-add" title="Write a note on a spot: press this, click the spot on a model, polygon, line or {find}, then type the note in the box that opens">Add note</button>
+          <label class="small" title="Show or hide the pins of the notes in the view"><input type="checkbox" id="annot-show" checked> Show notes</label>
+        </div><span class="rlabel">Notes</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="annot-csv" disabled title="A table of every note: title, note, author, date, status, what it is on, trench, {context} and coordinates">Export CSV</button>
+          <button id="annot-export" disabled title="The notes as a points layer: shapefile, GeoPackage, GeoJSON or CSV">Export as a layer…</button>
+        </div><span class="rlabel">Export</span></div>
+      </div>
+      <div class="rtab" data-tab="analysis" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <button data-tool="select" class="tool active" title="Click a model or point for its record">Identify</button>
+          <button data-tool="measure" class="tool" title="Click two points">Measure</button>
+          <button data-tool="lasso" class="tool" title="Outline an area on the models: counts of the {finds} inside, and whether the area is unusual">Lasso</button>
+          <button data-tool="section" class="tool" title="Click two points to cut a vertical section">Section</button>
+          <button id="btn-sec-close" class="small-btn" title="Remove the section: show the whole models again" hidden>Close section</button>
+          <select id="sec-saved-quick" title="Open a saved section" hidden><option value="">Saved sections…</option></select>
+          <button id="btn-volume" title="Volume of {aContext} between its opening and closing surface, as a solid (m³ and cm³), with {finds} per m³">Calculate volume</button>
+          <button id="btn-heat" title="Kernel density of {finds} coloured onto the model surfaces ({finds} per m² or per m³)">{Find} density</button>
+          <button id="btn-scatter" title="Are the {finds} clustered, random or evenly spread? Hot spots, for {aContext}, a trench or an area">{Find} scatter</button>
+        </div><span class="rlabel">Photogrammetry tools</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-bulk" title="Map pottery, obsidian and other {bulks} per {unit}, {context}, trench or area (pane on the right)">{Bulks}</button>
+          <button id="btn-time" title="Play the excavation through time: a slider over the {contexts}' opening and closing dates; each surface appears when its {context} is opened and fades as it is dug">Timeline</button>
+        </div><span class="rlabel">Records over the model · results go to Contents → Analyses</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-geotools" disabled title="Buffer, clip, dissolve, centroids, point counts, area and length columns; hillshade, slope, aspect, clip a DEM, zonal statistics, difference between surfaces">Vector and raster tools</button>
+          <button id="btn-scripts" disabled title="Planned, not available yet: run your own Python (GDAL, rasterio, pyproj) on the project's rasters and layers, with the results added back to the project. It will be opt-in (switched on in Settings, with a warning), local only, and never available on a shared server.">Scripts (advanced)</button>
+          <button id="btn-contours" disabled title="Contour lines (topolines) from a DEM, as a layer you can style, label and keep on in every tab">Contours from DEM</button>
+          <button id="btn-viewshed" disabled title="What can be seen from one place (viewshed), and whether one place can see another (line of sight), on the models or on a DEM">Viewshed</button>
+          <button id="btn-draw" disabled title="Draw new points, lines or polygons on the models into a layer of your own, with attribute fields you choose (pane on the right)">Draw new shapes</button>
+          <button id="btn-export" disabled title="Save any shapes layer as a Shapefile, GeoPackage, GeoJSON or CSV for ArcGIS Pro or QGIS (pane on the right)">Export layer</button>
+        </div><span class="rlabel">Geospatial toolbox</span></div>
+      </div>
+      <div class="rtab" data-tab="edit" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-align" title="Split screen: pick matching points on a reference model and on the model to move">Align (point pairs)</button>
+          <button id="btn-crop" class="tool" data-tool="crop" title="Remove bad parts of a model with a lasso, or cut it into {context} parts">Crop / divide model</button>
+        </div><span class="rlabel">3D edit: 1. align · 2. crop and divide into {contexts}</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-reproj-mesh" disabled title="Reproject / fix the position of ONE model: coordinate system or your own .prj, axes, up axis, offset. The other models of its folder are not changed.">Reproject mesh</button>
+          <button id="btn-xform" title="Put a layer or raster in the right place: reproject from another coordinate system, move / turn / scale, or warp to control points; also change heights (geoid). The original numbers are kept.">Reproject / warp layer</button>
+        </div><span class="rlabel">Layers: place · reproject · warp</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-geomedit" class="tool" data-tool="geomedit" title="Correct a polygon's vertices; corrections go to a fix list (SQL / CSV) to review and apply in {database}">Edit geometry</button>
+        </div><span class="rlabel">Polygons → fix list</span></div>
+      </div>
+      <div class="rtab" data-tab="old" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-old" title="Open the studio: bring old excavation records into the project in their own local grid, with or without real-world coordinates">Open the studio</button>
+          <span class="muted small">Level books, {find} lists, plans and drawings (baulk sections next), kept in a <b>local grid</b> that can be linked to real-world coordinates now or later. This tab replaces Plans &amp; levels.</span>
+        </div><span class="rlabel">Old site records → 3D</span></div>
+      </div>
+      <div class="rtab" data-tab="worklist" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <span class="muted small">Models still to <b>align</b> and <b>crop / divide</b>, one row each: <b>Show</b>, <b>Align</b>, <b>Crop / divide</b>, then <b>Done</b>. Models arrive here from Project → Add 3D models → Bulk import.</span>
+        </div><span class="rlabel">Models to work through</span></div>
+      </div>
+      <div class="rtab" data-tab="symbology" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <label class="inline">Layer <select id="sym-layer-quick"></select></label>
+        </div><span class="rlabel">Colour layers by attribute (pane on the right)</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <label class="inline"><input type="checkbox" id="lbl-on" checked> Labels on</label>
+          <label class="inline"><input type="checkbox" id="lbl-models"> Model labels ({context})</label>
+          <button id="lbl-reset" class="small-btn" title="Put every dragged label back in its own place">Reset moved labels</button>
+        </div><span class="rlabel">Labels (drag a label to move it; layer labels: Label field in the pane)</span></div>
+      </div>
+      <div class="rtab" data-tab="query" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <span class="muted small">Build a query in the pane on the right: show a subset of a layer, or filter / highlight models.</span>
+        </div><span class="rlabel">Query builder</span></div>
+      </div>
+      <div class="rtab" data-tab="charts" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <span class="muted small"><b>Charts</b>: {finds} per {context}, trench, area or phase (pottery by fabric, shape, decoration; obsidian; metal) as composition bars, comparisons, diversity, rarefaction curves and cross-tables with a significance test. Choices on the left; save the picture or add it to a layout on the right.</span>
+        </div><span class="rlabel">Charts of {finds}</span></div>
+      </div>
+      <div class="rtab" data-tab="corr" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <span class="muted small"><b>Correlations</b>: is there a link between two things? First package: soil chemistry and {finds} (where an element is high, which {finds} go with it, element against elevation). Choices on the left, the numbers and a plain-English reading on the right.</span>
+        </div><span class="rlabel">Soil chemistry and {finds}</span></div>
+      </div>
+      <div class="rtab" data-tab="landscape" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-ls-open" title="Where a kind of {find} occurs, what places share, what lies near a place: across {contexts}, trenches and areas">{Finds} across places</button>
+          <button id="btn-ls-sites" title="A layer of known sites (a gazetteer): green where this project has data, orange elsewhere; click a site for its reference">Known sites</button>
+        </div><span class="rlabel">Landscape studies</span></div>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-ls-terrain" title="The Copernicus 30 m terrain around the site as a DEM: a surface for points with no height, and for line of sight between sites">Regional terrain</button>
+        </div><span class="rlabel">Terrain</span></div>
+      </div>
+      <div class="rtab" data-tab="objects" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <span class="muted small"><b id="obj-count">Object models</b>: 3D models of {finds}, each linked to its {find} record (not georeferenced, so they are shown here and not on the site).</span>
+        </div><span class="rlabel">Object model gallery</span></div>
+      </div>
+      <div class="rtab" data-tab="architecture" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <span class="muted small"><b>Architecture</b>: 3D reconstructions of buildings, kept apart from the recorded data. They are ordinary project models marked as reconstructions, shown on the site with phases, opacity and who made them.</span>
+        </div><span class="rlabel">Reconstructions</span></div>
+      </div>
+      <div class="rtab" data-tab="micro" hidden>
+        <div class="rgroup"><div class="rbtns">
+          <button id="btn-micro-place" title="Put a thin-section block on the End of Season model: fit it to the face, set its depth and recess">Place a sample on the model…</button>
+          <span class="muted small"><b>Sections</b>: sub-tabs Micromorphology, Petrography and Baulk sections: pictures with notes, measurements, polygons, lines and detailed views, saved as a numbered layout image.</span>
+        </div><span class="rlabel">Sections</span></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================== Contents (left) ===================== -->
+  <aside id="sidebar">
+    <section class="panel" id="panel-project">
+      <div id="project-info" class="muted small">No project open.</div>
+      <!-- Fallback for browsers without the File System Access API -->
+      <input type="file" id="input-folder" webkitdirectory directory multiple hidden>
+    </section>
+
+    <section class="panel" id="panel-layers">
+      <h2>Models <span id="model-count" class="muted small"></span></h2>
+      <input type="search" id="model-filter" placeholder="Filter models by name…" disabled>
+      <label class="small" id="tree-group-row" title="How the trenches are grouped below. Area: the trenches of one area from every project together, newest project first.">Group by
+        <select id="tree-group"><option value="project">Project, then area</option><option value="area">Area, then project (newest first)</option></select></label>
+      <details id="naming">
+        <summary>Grouping &amp; linking</summary>
+        <label class="small">Folder layout
+          <select id="nm-layout">
+            <option value="auto">Auto</option>
+            <option value="flat">Files in trench folders (Trench/A100.obj)</option>
+            <option value="context">One folder per {context} (Trench/34b35a/model.obj)</option>
+          </select>
+        </label>
+        <label class="small">Database key from name: pattern (regular expression)
+          <input id="nm-pattern" spellcheck="false"></label>
+        <label class="small">…key template ({1}, {2} = pattern groups; {trench}, {name}, {group})
+          <input id="nm-template" spellcheck="false"></label>
+        <div id="nm-error" class="error small"></div>
+        <div id="nm-preview" class="small"></div>
+        <button id="nm-reset" class="small-btn">Reset to default rule (TrenchP/34b35a → P/35)</button>
+      </details>
+      <div id="layer-tree" class="tree"></div>
+    </section>
+
+    <section class="panel" id="panel-dblayers">
+      <h2>Layers</h2>
+      <h3 class="ly-sub">Database</h3>
+      <div id="dblayer-list" class="small"></div>
+      <div id="query-list"></div>
+      <div id="shape-list"></div>
+      <div id="raster-tree" class="tree raster-tree"></div>
+    </section>
+
+    <section class="panel" id="panel-analyses">
+      <h2><input type="checkbox" id="an-all" checked title="Show / hide every analysis"> Analyses
+        <button id="an-zoom" class="small-btn" title="Zoom to the visible analyses" style="float:right">Zoom to all</button></h2>
+      <div id="an-empty" class="muted small">Analyses you save ({bulks}, volume solids) are kept here, with their own tick box, zoom and symbology. Make them from the Analysis tab.</div>
+      <div id="bulk-list" class="small"></div>
+      <div id="solid-list" class="small"></div>
+    </section>
+
+    <section class="panel" id="panel-db">
+      <details>
+        <summary>Database <span id="db-status" class="pill">checking…</span></summary>
+        <div class="row small"><button id="db-login-btn" class="small-btn" title="Server address, port, database name, user name and password of your own PostgreSQL / PostGIS database">Database connection…</button>
+          <button id="db-describe" class="small-btn" title="For a database of your own design: say which table holds the {contexts} and which column is which">Describe my tables…</button>
+          <button id="db-use" class="small-btn" hidden title="This project was made without the database: connect it">Use the database in this project</button>
+          <span id="db-login-note" class="muted"></span></div>
+        <div class="small off-box" id="off-box">
+          <b>Offline copy</b> <span id="off-state" class="muted"></span>
+          <div class="row"><button id="off-make" class="small-btn" title="Keep what the layers, {contexts}, {finds} and Harris matrix say on this computer, so the viewer also works without a connection to the server">Make / update the offline copy</button>
+            <label class="check" title="Use the offline copy even though the server is reachable (slow or unreliable connection)"><input type="checkbox" id="off-use"> Work offline</label>
+            <button id="off-del" class="small-btn" title="Delete the offline copy from this computer" hidden>Delete</button></div>
+          <div id="off-msg" class="muted"></div>
+        </div>
+        <label class="small">Model join layer (table describing each model)
+          <select id="join-layer"></select>
+        </label>
+        <label class="small">…matched on column (values = model keys, see Models → Grouping &amp; linking)
+          <select id="join-field"></select>
+        </label>
+      </details>
+    </section>
+  </aside>
+
+  <!-- ===================== Map ===================== -->
+  <main id="viewport">
+    <canvas id="canvas"></canvas>
+    <div id="labels" class="labels"></div>
+    <button type="button" id="side-toggle" class="side-toggle" title="Hide / show the Contents column (more room for the view on small screens)">☰</button>
+    <div id="time-bar" class="time-bar" hidden>
+      <div class="tb-row">
+        <button type="button" id="tb-play" class="small-btn" title="Play / pause">▶</button>
+        <b id="tb-date" class="tb-date"></b>
+        <input type="range" id="tb-slider" min="0" max="100" step="0.05" value="0">
+        <label class="small" title="Days of excavation per second while playing">Speed <select id="tb-speed"><option value="0.5">½ day/s</option><option value="1" selected>1 day/s</option><option value="3">3 days/s</option><option value="7">1 week/s</option><option value="30">1 month/s</option></select></label>
+        <button type="button" id="tb-close" class="small-btn" title="Close the timeline: everything is shown as before">×</button>
+      </div>
+      <div class="tb-row small"><span id="tb-open" class="tb-open"></span><span class="tb-fill"></span><span id="tb-end" class="muted"></span><button type="button" id="tb-settings" class="link small">Settings…</button></div>
+    </div>
+    <div id="sec-banner" class="sec-banner" hidden role="status">
+      <span class="sec-banner-ico">✂</span> <b>Section on</b> <span id="sec-banner-txt" class="muted"></span>
+      <button type="button" id="sec-banner-view" class="small-btn">View face-on</button>
+      <button type="button" id="sec-banner-close" class="small-btn">Close section</button>
+    </div>
+    <dialog id="layout-dlg" class="layout-dlg">
+      <div class="ld-top">
+        <b>Layout</b> <select id="ld-which" title="Layouts of this project"></select>
+        <button type="button" id="ld-new" class="small-btn">New</button><button type="button" id="ld-dup" class="small-btn">Duplicate</button>
+        <button type="button" id="ld-ren" class="small-btn">Rename</button><button type="button" id="ld-del" class="small-btn">Delete</button>
+        <span class="ld-sep"></span>Add <button type="button" id="ld-add-text" class="small-btn">Text</button><button type="button" id="ld-add-rect" class="small-btn">Rectangle</button>
+        <button type="button" id="ld-add-image" class="small-btn">Picture…</button><button type="button" id="ld-add-proj" class="small-btn" title="A picture this project already holds: a saved render of a reconstruction (Architecture → Renders) or the picture of a thin section or baulk section (Sections)">Picture from the project…</button><button type="button" id="ld-add-map" class="small-btn" title="An inset: another map on the page with its own view, scale and letter, e.g. a close-up of one area">Inset map</button>
+        <span class="ld-sep"></span><button type="button" id="ld-refresh" class="small-btn" title="Take the map from the 3D view as it is now (position, direction, what is shown)">Refresh map from view</button>
+        <button type="button" id="ld-centre" class="small-btn" title="Move the map to centre on the point the 3D view looks at, keeping the map's own zoom, direction and tilt">Centre on Project view</button>
+        <button type="button" id="ld-reset" class="small-btn" title="Put the standard items back in their standard places">Standard layout</button>
+        <span class="ld-fill"></span><span id="ld-msg" class="muted small"></span>
+        <button type="button" id="ld-close" class="small-btn">Close</button>
+      </div>
+      <div class="ld-pages" id="ld-pages"></div>
+      <div class="ld-body">
+        <div class="ld-canvas-wrap" id="ld-wrap"><canvas id="ld-canvas" tabindex="0"></canvas></div>
+        <div class="ld-side small">
+          <h3>Page</h3>
+          <div class="row wrap"><label>Size <select id="ld-size"><option>A4</option><option>A3</option><option>A2</option><option>Letter</option></select></label>
+            <label><select id="ld-orient"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label>
+            <label>Export <select id="ld-dpi"><option value="150">150 dpi</option><option value="300" selected>300 dpi</option><option value="600">600 dpi</option></select></label></div>
+          <h3>Items <span class="muted">(click one on the page or here; drag to move, handles to resize, arrows nudge 1 mm, Shift 5 mm)</span></h3>
+          <div id="ld-items"></div>
+          <h3 id="ld-props-h">Item properties</h3>
+          <div id="ld-props"></div>
+          <h3>Export</h3>
+          <div class="row"><label>Pages <select id="ld-scope"><option value="all">All pages</option><option value="this">This page only</option></select></label></div>
+          <div class="row wrap"><button type="button" id="ld-png" class="primary">PNG</button><button type="button" id="ld-jpg" class="small-btn">JPG</button><button type="button" id="ld-pdf" class="small-btn">PDF</button></div>
+          <div class="muted">Texts can hold {project}, {date}, {crs}, {scale} (e.g. 1:50), {scalenote}, {page}, {pages} and {pagename}. PDF: one file with every page; PNG / JPG: one file per page.</div>
+        </div>
+      </div>
+      <input type="file" id="ld-image-file" accept="image/*" hidden>
+      <dialog id="ld-proj-dlg" class="login-dlg"><form method="dialog"><h2>Picture from the project</h2>
+        <p class="small muted">Click a picture to put it on the page. It is copied into the layout (at most 1600 pixels wide), so the layout keeps it even if the render or the section is later deleted.</p>
+        <div id="ld-proj-list" class="ld-proj-list"></div>
+        <div class="row" style="justify-content:flex-end"><button type="submit" class="small-btn">Close</button></div></form></dialog>
+    </dialog>
+    <dialog id="res-ask" class="sec-ask">
+      <form method="dialog">
+        <p><b>Add it to your layers first?</b></p>
+        <p class="small muted" id="res-ask-txt">This result has not been saved.</p>
+        <div class="row login-btns"><button value="cancel" class="small-btn" title="Stay where you are">Cancel</button><button value="discard" class="small-btn">Close without saving</button><button value="save" class="small-btn primary">Add to layers and close</button></div>
+      </form>
+    </dialog>
+    <dialog id="sec-ask" class="sec-ask">
+      <form method="dialog">
+        <p><b>Close the section?</b></p>
+        <p class="small muted" id="sec-ask-txt">The models are still cut along section A–B.</p>
+        <label class="small check"><input type="checkbox" id="sec-ask-never"> Don't ask again</label>
+        <div class="row login-btns"><button value="cancel" class="small-btn" title="Stay where you are">Cancel</button><button value="keep" class="small-btn">Keep it on</button><button value="close" class="primary">Close section</button></div>
+      </form>
+    </dialog>
+    <svg id="lasso" class="lasso" hidden></svg>
+    <div id="lasso-bar" class="lasso-bar" hidden>
+      <div class="lb-row">
+        <b id="lb-title">Selection</b>
+        <button id="lb-keep" class="small-btn primary" title="Keep inside (K or Enter): delete everything of the model outside the selection">Keep inside <kbd>K</kbd></button>
+        <button id="lb-remove" class="small-btn" title="Remove inside (X)">Remove inside <kbd>X</kbd></button>
+        <span class="lb-sep"></span>
+        <button id="lb-insert" class="small-btn" title="Add a vertex on the edge nearest the pointer (I)">Add vertex <kbd>I</kbd></button>
+        <button id="lb-delete" class="small-btn" title="Delete the vertex under the pointer, or the last one clicked (Delete)">Delete vertex <kbd>Del</kbd></button>
+        <button id="lb-simplify" class="small-btn" title="Remove vertices that change the outline by less than 5 cm (S)">Simplify <kbd>S</kbd></button>
+        <button id="lb-undo" class="small-btn" title="Undo the last edit (Ctrl+Z)">Undo <kbd>Ctrl+Z</kbd></button>
+        <button id="lb-reset" class="small-btn" title="Back to the polygon as it was drawn (R)">Reset <kbd>R</kbd></button>
+        <button id="lb-guide" class="small-btn" title="Hide or show the database polygon under the outline (H)">Hide polygon <kbd>H</kbd></button>
+        <button id="lb-top" class="small-btn" title="Look straight down on the selection (T)">Top view <kbd>T</kbd></button>
+        <button id="lb-cancel" class="small-btn" title="Drop the selection (Esc)">Cancel <kbd>Esc</kbd></button>
+      </div>
+      <div class="lb-help">Drag a white dot to move a vertex · drag a small square (middle of an edge) to add one · Shift+click or right-click a dot deletes it · hotkeys as shown on the buttons</div>
+    </div>
+    <div id="viewtools" class="viewtools">
+      <button id="vt-all" title="Zoom to everything visible (F)"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 10l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg> Zoom to all</button>
+      <button id="vt-sel" title="Zoom to the last clicked model or feature (Z)" disabled>Zoom to selection</button>
+      <button id="vt-top" title="Look straight down (plan view)">Top view</button>
+    </div>
+    <div id="progress" class="progress" hidden><div class="bar"></div><span class="lbl"></span></div>
+    <div id="hint" class="hint" hidden>No 3D models in this folder yet: Project → <b>Add 3D files…</b> or <b>Bulk import</b>.</div>
+    <div id="start" class="start">
+      <div class="start-card">
+        <div class="start-logos profile-logos" hidden></div>
+        <h1>Naucrate GIS</h1>
+        <p class="muted">An open 3D GIS for excavation archives: 3D models from your own disk, records from the project database.</p>
+        <div class="start-btns">
+          <button id="st-ikaros" class="primary" hidden title="Projects kept in {database}: your own, and the ones shared with everyone">Open a project from {database}…</button>
+          <button id="st-nofolder" class="primary" hidden title="{Database}'s layers, the matrix and the pop-ups, with no folder and no 3D models. Save moves the project into a folder later.">Start without a folder</button>
+          <button id="st-new" class="primary">New project…</button>
+          <button id="st-open">Open a project or folder…</button>
+          <button id="st-reopen" hidden>Reopen last</button>
+          <button id="st-kit" title="Install a set-up kit made on another computer: database, layers, colours and, if it holds one, the project">Start from a set-up kit…</button>
+        </div>
+        <div id="st-kit-slot" class="st-kit-slot small" hidden></div>
+        <p class="small muted">A project is a folder: the project file (<code>project.3dgis.json</code>) is saved in it, next to (or linking to) your 3D models.</p>
+      </div>
+    </div>
+    <div id="popup" class="popup" hidden>
+      <button class="close" id="popup-close" aria-label="Close">×</button>
+      <div id="popup-body"></div>
+    </div>
+    <div id="popup2" class="popup popup2" hidden>
+      <button class="close" id="popup2-close" aria-label="Close">×</button>
+      <div id="popup2-body"></div>
+    </div>
+    <div id="gallery" class="gallery" hidden>
+      <div id="gal-list" class="gal-list"></div>
+      <div class="gal-view">
+        <canvas id="gal-canvas"></canvas>
+        <div class="gal-tools">
+          <label class="small" title="Soft: even light from the viewer. Raking: one low light you can turn, to bring out relief, tool marks and inscriptions. Flat: the photo texture only.">Light
+            <select id="gal-light"><option value="soft">Soft</option><option value="raking">Raking light</option><option value="flat">Flat (texture only)</option></select></label>
+          <span id="gal-rake" hidden>
+            <label class="small" title="Where the light comes from, around the object">Direction <input type="range" id="gal-az" min="0" max="360" step="1" value="315"></label>
+            <label class="small" title="Height of the light: low = raking, shows the relief">Height <input type="range" id="gal-el" min="2" max="90" step="1" value="15"></label>
+          </span>
+          <button class="small-btn" id="gal-measure" title="Click two points on the object: the distance between them">Measure</button>
+          <button class="small-btn" id="gal-annotate" title="Click a point on the object and type a note; notes are saved next to the model">Annotate</button>
+          <button class="small-btn" id="gal-clear-m" hidden title="Remove the measurements">Clear measurements</button>
+          <button class="small-btn" id="gal-reset">Reset view</button>
+        </div>
+        <div id="gal-overlay" class="gal-overlay"></div>
+        <div id="gal-hint" class="gal-hint small" hidden></div>
+        <div id="gal-notes" class="gal-notes small" hidden></div>
+        <div id="gal-status" class="gal-status"></div>
+        <div id="gal-dims" class="gal-dims muted small"></div>
+        <div class="gal-empty muted">Choose an object on the left.</div>
+      </div>
+      <div id="gal-info" class="gal-info"></div>
+    </div>
+    <div id="micro" class="gallery micro" hidden></div>
+    <div id="arch" class="gallery arch" hidden></div>
+    <div id="charts" class="gallery charts" hidden></div>
+    <div id="corr" class="gallery charts" hidden></div>
+    <div id="arch-attrib-box" class="arch-attrib small" hidden></div>
+    <footer id="statusbar">
+      <span id="st-models">–</span>
+      <span id="st-tris">–</span>
+      <span id="st-mem">–</span>
+      <span id="st-queue"></span>
+      <span id="st-msg"></span>
+    </footer>
+  </main>
+
+  <!-- ===================== Tool pane (right) ===================== -->
+  <aside id="pane" hidden>
+    <header class="pane-head"><h2 id="pane-title">Tool</h2><button id="pane-close" class="close" aria-label="Close pane">×</button></header>
+
+    <div class="pane-sec" data-pane="tools" hidden>
+      <div id="tool-options" class="small"></div>
+    </div>
+
+    <div class="pane-sec" data-pane="worklist" hidden>
+      <div id="bi-queue" class="small"></div>
+      <div id="bi-unlinked" class="small"></div>
+    </div>
+    <div class="pane-sec" data-pane="crop" hidden>
+      <div class="small">
+        <p class="muted">Cuts are saved in the project and applied every time the model loads:
+          the OBJ file itself is never changed.</p>
+        <div id="crop-target" class="crop-target">No model chosen: cuts apply to every visible model. Click a model to cut only that one.</div>
+        <label class="small">Apply cuts to
+          <select id="crop-scope">
+            <option value="one">the chosen model only</option>
+            <option value="visible">all visible models</option>
+          </select></label>
+        <div class="row wrap">
+          <button id="crop-draw" class="primary">Draw lasso</button>
+          <button id="crop-remove" disabled>Remove inside</button>
+          <button id="crop-keep" disabled>Keep inside</button>
+        </div>
+        <label class="small" title="While you draw or drag a cut point, it jumps onto the corner or edge of a polygon drawn on the site ({context} and sub-unit polygons, shapefiles) when you come within 10 pixels. Hold Shift to place a point freely."><input type="checkbox" id="crop-snap" checked> Snap cut points to polygon outlines <span class="muted">(Shift = free)</span></label>
+        <div class="muted" id="crop-help">Draw lasso, then click around the part to cut;
+          double-click (or Enter) to close it, Esc to cancel. Orbit first to see the part clearly:
+          the lasso cuts through everything behind it too.</div>
+        <div class="row wrap">
+          <button id="crop-undo" class="small-btn" disabled>Undo last cut</button>
+          <button id="crop-reset" class="small-btn" disabled>Remove all cuts</button>
+          <button id="crop-export" class="small-btn" disabled title="The model as cropped and aligned, in absolute coordinates">Export OBJ…</button>
+        </div>
+        <div id="crop-msg" class="small"></div>
+        <h3>Divide into {contexts}</h3>
+        <ol class="howto small">
+          <li>Click the model, then choose its {context} below: only that {context}'s {unit} / {context} polygons are
+            shown (filled, also when their layer is off), to show roughly where to cut.</li>
+          <li><b>Select by polygon</b> draws the lasso for you from the {context}'s polygon (covering the model at any height), or <b>Draw lasso</b> by hand. Adjust the vertices (toolbar at the top of the view, hotkeys on its buttons), then <b>Keep inside</b>. <b>Split by all polygons</b> does every {context} shown in one go: inner polygons first, then the remainder.</li>
+          <li><b>Save part</b>: it is written as a new model in the trench's folder for that {context} (e.g. <code>TrenchV/20b27a</code>), already aligned, and linked to the {context}. Or leave the {context} empty and assign it afterwards from the parts list.</li>
+          <li>The saved part is then cut out of the original (untick the box below to get the whole model back instead), so the next part is what is left. Use <b>Add more {contexts}</b> to show several {contexts}' polygons at once. Repeat; when every part is saved, <b>Remove original model from project</b> (the parts stay; the original file is not deleted and can be brought back).</li>
+        </ol>
+        <label class="small">{Context} (opened) <select id="div-open"></select></label>
+        <label class="small">Closes {context} (optional) <select id="div-close"></select></label>
+        <div class="small muted">To see several {contexts} at once, add more:</div>
+        <div class="row"><select id="div-extra"></select><button id="div-extra-add" class="small-btn" title="Show the polygons of another {context} as well">Add more {contexts}</button></div>
+        <div id="div-chips" class="small"></div>
+        <div class="row wrap">
+          <button id="div-info" class="small-btn" title="The records of the {contexts} shown here, with arrows to step through them">{Context} info</button>
+        </div>
+        <div class="row wrap">
+          <label class="small">Select by polygon of <select id="div-poly-ctx"></select></label>
+          <button id="div-poly" class="small-btn" title="Draws the selection over the model from the {context}'s polygon (any height); adjust its vertices, then Keep inside">Select by polygon</button>
+        </div>
+        <div class="row wrap">
+          <button id="div-split" class="small-btn" title="Cuts and saves one part per {context} shown, smallest polygon first; the last one gets what is left of its polygon">Split by all polygons</button>
+        </div>
+        <label class="small"><input type="checkbox" id="div-cutout" checked> After <b>Save part</b>, cut that part out of the original, so the next part is the remainder</label>
+        <label class="small">File name <input type="text" id="div-name" placeholder="e.g. V_20b27a (or leave the {context} empty and assign it afterwards)"></label>
+        <div id="div-guide" class="muted small">Choose {aContext}: only its {unit} / {context} polygons are then shown, filled.</div>
+        <div class="row wrap">
+          <button id="div-save" class="primary" disabled>Save part</button>
+          <button id="div-hide" class="small-btn" disabled>Hide the original model</button>
+        </div>
+        <div id="div-msg" class="small"></div>
+        <div id="div-parts-wrap" hidden>
+          <h3>Parts saved from this model</h3>
+          <div class="muted small"><b>Select part</b> highlights it in the 3D view. <b>Assign</b> the {context} it belongs to (saved with the project; the file stays where it is).</div>
+          <div id="div-parts"></div>
+          <div class="row wrap"><button id="div-auto" class="small-btn" title="Give each part without {aContext} the {context} its name contains (e.g. V_20b27a → 20b27a)">Assign from names</button> <button id="div-remove" class="small-btn primary" title="Dividing done: leave the original out of this project. Its file is NOT deleted; the parts replace it in Contents. Bring it back with 'removed…' at the top of Contents.">Remove original model from project</button></div>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="pane-sec" data-pane="geomedit" hidden>
+      <div class="small">
+        <div class="muted">The database is not changed: each correction goes to a <b>fix list</b> in this project,
+          exported as SQL (and CSV) to review and apply in {database}. Corrected polygons are drawn corrected here.</div>
+        <ol class="howto">
+          <li><b>Choose a polygon</b>: click its outline on the map, or choose the layer and search for it below.</li>
+          <li><b>Move vertices</b>: drag the white handles on the map (they move level), or type E / N in the table.
+            A vertex far from the others (e.g. a missing decimal place) is marked <span class="ge-bad-sample">red</span>.</li>
+          <li><b>+</b> adds a vertex after the selected one, <b>×</b> deletes it. Then <b>Add to fix list</b>, with a note.</li>
+        </ol>
+        <div class="row wrap">
+          <label class="small">Layer <select id="ge-layer"></select></label>
+          <label class="small">Find <input id="ge-search" type="search" placeholder="e.g. 67*2"></label>
+        </div>
+        <select id="ge-results" size="5" class="ge-results"></select>
+        <div id="ge-current" class="ge-current"></div>
+        <div id="ge-vertices"></div>
+        <div id="ge-giz" class="small muted" hidden></div>
+        <div class="row wrap" id="ge-actions" hidden>
+          <input id="ge-note" placeholder="Note (what was wrong)" class="ge-note">
+          <button id="ge-save" class="primary">Add to fix list</button>
+          <button id="ge-undo" class="small-btn" title="Undo the last edit (Ctrl+Z): the vertex moves back">Undo last step</button>
+          <button id="ge-reset" class="small-btn" title="Back to the outline as it was when you chose it">Reset all changes</button>
+          <button id="ge-untangle" class="small-btn" title="Reorder the vertices so no two edges cross (fixes 'X'-shaped, bow-tie polygons). The corners stay where they are.">Untangle crossing edges</button>
+        </div>
+        <h3>Fix list <span id="ge-count" class="muted"></span></h3>
+        <div id="ge-list" class="small"></div>
+        <div class="row wrap"><button id="ge-sql" class="small-btn">Download SQL</button><button id="ge-csv" class="small-btn">Download CSV</button></div>
+      </div>
+    </div>
+
+    <div class="pane-sec" data-pane="changelog" hidden>
+      <div class="small">
+        <div class="muted">Everything done to this project, newest first: alignments (with their RMS), cuts, saved parts,
+          {context} links, removed and restored models, imports, relinks, geometry fixes, analyses and exports. Kept in the project
+          file. The original files and the database are never changed by any of these.</div>
+        <label class="block">Your name (signs your changes; kept on this computer) <input id="cl-author"></label>
+        <div class="row"><input id="cl-filter" placeholder="Filter, e.g. align or 66b67a" style="flex:1"><button id="cl-csv" class="small-btn">Download CSV</button></div>
+        <div id="cl-count" class="muted"></div>
+        <div id="cl-list"></div>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="layout" hidden>
+      <div class="small">
+        <div class="muted">Print layouts: a page with the map (the 3D view), title, legend, scale bar, north arrow, logos and your own
+          text and boxes, each moved and sized with the mouse, as in QGIS. A project can keep several layouts.</div>
+        <div id="lo-list"></div>
+        <div class="row wrap"><button id="lo-open" class="primary">Open layout editor</button><button id="lo-new" class="small-btn">New layout</button></div>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="microplace" hidden><div id="microplace-body" class="small"></div></div>
+
+    <div class="pane-sec" data-pane="timeline" hidden>
+      <div class="small">
+        <div class="muted">The excavation played through time, from each {context}'s opening and closing date in the database. A model is the surface
+          photographed when its {context} was opened: it appears on that day, fades while the {context} is being dug, and goes when the {context} is closed.</div>
+        <label class="block" title="Play one trench or area only: the others stay as they are">Play <select id="tl-scope"></select></label>
+        <div id="tl-range" class="tl-range"></div>
+        <label class="block" title="Surfaces whose {context} is not opened yet: they are still buried, so they lie under the surface being dug and show through as it fades">Not yet opened <select id="tb-before"><option value="show" selected>shown underneath (revealed as the layer above fades)</option><option value="hide">hidden until opened</option></select></label>
+        <label class="block" title="A surface fades from solid ({context} opened) to this ({context} closed)">Fade to <select id="tb-min"><option value="0.08">almost gone</option><option value="0.25" selected>25 %</option><option value="0.5">50 %</option><option value="1">no fading</option></select></label>
+        <label class="block" title="What happens to a surface once its {context} is closed">After closing <select id="tb-after"><option value="hide" selected>the surface is removed</option><option value="ghost">a faint trace stays</option></select></label>
+        <label class="block" title="{AContext} is sometimes closed in the records days after it was finished. With this on, {aContext} ends when the {context} below it is opened, if that is earlier than its recorded closing (or it was never closed). 'Below' comes from the model names (the model 1b2a closes 1 and opens 2), else from the stratigraphic relationships."><input type="checkbox" id="tb-early" checked> {AContext} ends when the one below it is opened</label>
+        <label class="block" title="{Finds} and other dated features are shown from the day they were collected on"><input type="checkbox" id="tb-finds" checked> {Finds} up to this day</label>
+        <label class="block" title="The end-of-season model stays on as the base"><input type="checkbox" id="tb-eos" checked> End-of-season model as base</label>
+        <label class="block" title="Models whose {context} has no opening date in the database"><input type="checkbox" id="tb-undated"> Show undated models</label>
+        <h3>{Contexts} <span class="muted">(click a row to go to its opening day)</span></h3>
+        <div id="tl-list" class="tl-list"></div>
+        <div class="row"><button type="button" id="tl-stop" class="small-btn">Close timeline</button></div>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="lasso" hidden><div id="lasso-root"></div></div>
+    <div class="pane-sec" data-pane="scatter" hidden>
+      <div class="small">
+        <div class="muted">Is the scatter of {finds} clustered, random or evenly spread, and where are the hot spots? For one {context}, a whole trench, or an area of several trenches. By default ALL {finds} of the layer count, in every trench and area, whichever models are turned on. Untick the box below to use only the {finds} shown on the map (untick categories in the layer's legend to test one kind).</div>
+        <label class="block">{Finds} layer <select id="sc-layer"></select></label>
+        <label class="block check"><input type="checkbox" id="sc-all" checked> All areas: every {find} of the layer, not only those shown</label>
+        <label class="block">Test each <select id="sc-level"><option value="context">{context}</option><option value="trench">trench (all its {contexts} together)</option><option value="area">area (several trenches together, see Charts → Areas)</option></select></label>
+        <label class="block">Split by <select id="sc-split"><option value="">(do not split: all {finds})</option></select>
+          <span class="muted">e.g. animal bone by taxon: each kind is tested on its own</span></label>
+        <div class="row wrap">
+          <label title="A unit with fewer {finds} is listed but not tested">At least <input id="sc-min" type="number" value="10" min="5" step="1" style="width:56px"> {finds}</label>
+          <label title="Cell of the hot-spot grid. Leave empty for a size chosen from the unit's area">Hot-spot cell (m) <input id="sc-cell" type="number" min="0.05" step="0.05" placeholder="auto" style="width:64px"></label>
+        </div>
+        <div class="row"><button id="sc-go" class="primary">Calculate</button><button id="sc-clear" class="small-btn">Clear</button><button id="sc-csv" class="small-btn" disabled>Save table (CSV)</button></div>
+        <div class="row"><button id="sc-save-layer" class="small-btn" title="Keep the hot and cold spots as a polygon layer in the project">Save hot spots as a layer</button></div>
+        <div id="sc-msg"></div>
+        <div id="sc-table" class="sc-table"></div>
+        <div id="sc-detail" hidden>
+          <div class="row"><b id="sc-title"></b></div>
+          <canvas id="sc-canvas" width="330" height="190" class="sc-canvas"></canvas>
+          <div id="sc-explain" class="muted"></div>
+          <div class="row wrap"><button id="sc-show" class="small-btn">Show hot spots on the map</button><button id="sc-show-all" class="small-btn">Show for every unit listed</button></div>
+          <div id="sc-spots"></div>
+        </div>
+        <details class="muted"><summary>How to read this, in plain words</summary>
+          <p><b>Nearest neighbour (R)</b> compares how far each {find} is from its closest neighbour with how far it would be if the same number of {finds} had been dropped at random into the same outline. R below 1 means {finds} sit closer together than chance (clustered), around 1 is random, above 1 means they are spaced out more evenly than chance (as people do when they place things). The z-score says if the difference is bigger than chance can explain (beyond ±1.96 is a 5 % result).</p>
+          <p><b>The curve</b> (Ripley's K, drawn as L(r) − r) asks the same question at every distance r: how many {finds} are within r of {aFind}? The grey band is where 99 random patterns fall. A red line above the band means clustering at that distance; below, {finds} avoid each other. The p-value tests the whole curve at once.</p>
+          <p><b>Hot spots</b> (Getis-Ord Gi*) split the outline into cells, count {finds} per cell and mark the places where a cell and its neighbours hold clearly more (red) or fewer (blue) {finds} than the average of the unit. Many cells are tested at once, so the confidence (90 / 95 / 99 %) is corrected for that (false discovery rate).</p>
+          <p>Limits: {finds} without a measured position (placed at random inside their polygon) are left out, as they would only add noise. A unit needs about 30 {finds} to say much. The outline is the {context} polygon from the database; without one, the convex hull of the {finds} is used, which makes clustering look a little stronger. Positions are in plan (E, N); height is not used.</p>
+          <p class="small">References: Clark &amp; Evans 1954 <i>Ecology</i> 35: 445–453 with Donnelly 1978 (edge correction); Ripley 1977 <i>J. Royal Stat. Soc. B</i> 39: 172–212 with Besag 1977 and Diggle 1983; Getis &amp; Ord 1992 and Ord &amp; Getis 1995 <i>Geographical Analysis</i> 24, 27; Benjamini &amp; Hochberg 1995 (adjusted p). Full list: docs/SOURCES.md.</p>
+        </details>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="heatmap" hidden>
+      <div class="small">
+        <div class="muted">Colours the visible models by how many {finds} lie near each point of their surface
+          (kernel density). Only the {finds} shown on the map count: untick categories in the layer's legend, or filter
+          the layer, to map one kind of {find} (e.g. obsidian only).</div>
+        <label class="block">{Finds} layer <select id="hm-layer"></select></label>
+        <label class="block check"><input type="checkbox" id="hm-all" checked> All areas: every {find} of the layer, not only those shown</label>
+        <label class="block">Distance
+          <select id="hm-mode"><option value="2d">Plan (horizontal): {finds} per m²</option><option value="3d">3D: {finds} per m³</option></select></label>
+        <label class="block">Spread of each {find} (bandwidth, m) <input id="hm-h" type="number" value="0.5" min="0.05" step="0.05" style="width:80px">
+          <span id="hm-hint" class="muted"></span></label>
+        <div class="row wrap">
+          <label>Colours <select id="hm-ramp"></select></label>
+          <label>Opacity <input id="hm-op" type="range" min="0.2" max="1" step="0.05" value="0.8" style="width:90px"></label>
+        </div>
+        <div class="row"><button id="hm-go" class="primary">Calculate</button><button id="hm-clear" class="small-btn">Clear</button></div>
+        <div class="row"><button id="hm-save-layer" class="small-btn" title="Keep the density as a point layer in the project">Save as a layer (points)</button></div>
+        <div id="hm-msg"></div>
+        <div id="hm-legend"></div>
+        <details class="muted"><summary>How it is calculated</summary>
+          Every vertex of the visible models gets the sum of a Gaussian bump of the chosen spread around each {find}
+          (cut off at 3× the spread). Plan: distance measured horizontally, divided by 2π·spread², giving {finds} per m²;
+          {aFind} counts for the surfaces above and below it. 3D: full distance, giving {finds} per m³; {aFind} only colours
+          the surface near it. Colours run from 0 to the 98th percentile (higher values take the top colour), so one very
+          dense spot does not wash out the rest. A small spread (0.2–0.3 m) shows {finds}, a large one (1 m) broad
+          areas; a good start is the typical distance between neighbouring {finds} (shown next to the box).</details>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="health" hidden>
+      <div class="small">
+        <div class="muted">Everything in this project that still needs attention, checked now. Each line has a button to go and fix it.
+          Nothing is changed by opening this page.</div>
+        <div class="row"><button id="hl-refresh" class="small-btn">Check again</button><span id="hl-when" class="muted"></span></div>
+        <div id="hl-summary"></div>
+        <div id="hl-list"></div>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="dupes" hidden>
+      <div class="small">
+        <div class="muted">{Contexts} that have <b>more than one model</b> (e.g. folders <i>13</i> and <i>L13</i> both give {context} 13).
+          For each, <b>Zoom</b> to a model, <b>Only this</b> shows it alone, then decide: <b>Keep this one</b> (the others are left out of the
+          project; their files are not deleted), <b>Remove</b>, <b>Reassign…</b> to another {context}, or <b>Keep both</b> if they
+          really are two models of the same {context}. Nothing changes until you press one of those.</div>
+        <div class="row"><button id="dp-refresh" class="small-btn">Check again</button><label class="small"><input type="checkbox" id="dp-showkept"> also show the ones I marked "keep both"</label></div>
+        <div id="dp-summary"></div>
+        <div id="dp-list"></div>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="rasters" hidden>
+      <div class="small">
+        <div class="muted">DEMs and orthophotos from your disk, read where they are (not copied). <b>GeoTIFF</b>
+          (also Cloud-Optimised), or a <b>JPG / PNG / TIFF with its world file</b> (.jgw, .pgw, .tfw, .wld): choose
+          both together. A one-band raster of heights is drawn as a surface; a picture is drawn flat at a height
+          you choose, or laid on a DEM. Rasters must be in the project's coordinate system (EPSG:32635): they are not
+          reprojected. Large rasters are read at a reduced size (Detail, next to Add raster).</div>
+        <div class="row wrap"><button id="rs-add" class="primary">Add raster…</button>
+          <button id="rs-ikaros" hidden title="DEMs and orthophotos stored in {database}, read with your sign-in">From {Database}…</button>
+          <label class="small">Detail <select id="rs-detail"><option value="1024">Normal (1024 px)</option><option value="2048">High (2048 px)</option><option value="4096">Very high (4096 px)</option></select></label></div>
+        <input type="file" id="rs-file" multiple hidden accept=".tif,.tiff,.jpg,.jpeg,.png,.webp,.jgw,.pgw,.tfw,.wld,.jpgw,.pngw,.tifw">
+        <div id="rs-ik" class="rs-ik" hidden></div>
+        <div id="rs-msg" class="small"></div>
+        <div id="rs-list"></div>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="shapes" hidden>
+      <div class="small">
+        <div class="muted">Shapes from ArcGIS Pro or QGIS: <b>points, lines and polygons, with Z</b> (or flat). Import either
+          <b>shapefiles</b> (select the .shp together with its .dbf, .prj and .cpg) or a <b>GeoPackage</b> (.gpkg): you then choose which of its layers to bring in.
+          Shapes keep their heights; flat ones are draped on the models like the {unit} polygons. Another coordinate system is projected into the project's
+          (UTM, Greek Grid, or longitude / latitude). The shapes are saved inside the project, so the original files are not needed afterwards.
+          Style, label and click them like any layer.</div>
+        <div class="row wrap"><button id="sh-add" class="primary">Import shapefile / GeoPackage…</button></div>
+        <input type="file" id="sh-file" multiple hidden accept=".shp,.dbf,.prj,.cpg,.shx,.gpkg">
+        <div id="sh-gpkg" hidden>
+          <h3 id="sh-gpkg-title"></h3>
+          <div class="muted">Tick the layers to import.</div>
+          <div id="sh-gpkg-layers"></div>
+          <div class="row wrap" id="sh-gpkg-crsrow">
+            <label class="small" for="sh-gpkg-crs">Coordinates are in</label>
+            <select id="sh-gpkg-crs">
+              <option value="">what the file says (the project's system when it says nothing)</option>
+              <option value="epsg">an EPSG code…</option>
+              <option value="prj">a coordinate-system (.prj) file…</option>
+            </select>
+            <input id="sh-gpkg-epsg" type="number" placeholder="e.g. 2100" hidden style="width:7em">
+            <input id="sh-gpkg-prj" type="file" accept=".prj,.txt" hidden>
+          </div>
+          <div class="muted small">Use this when layers land far from your models: {ex.site_grid} needs its .prj so the points are projected into the project's system.</div>
+          <div class="row wrap"><button id="sh-gpkg-go" class="primary">Import selected layers</button><button id="sh-gpkg-cancel" class="small-btn">Cancel</button></div>
+        </div>
+        <div class="row wrap"><button id="sh-csv-add" class="small-btn">Import points from CSV / TXT…</button></div>
+        <input type="file" id="sh-csv-file" hidden accept=".csv,.txt,.tsv,.xyz,.pts">
+        <div id="sh-csv" hidden>
+          <h3 id="sh-csv-title"></h3>
+          <div class="muted">Choose the columns that hold the coordinates. Every column is kept as an attribute.</div>
+          <div class="al-form">
+            <label class="small">X / Easting <select id="sh-csv-x"></select></label>
+            <label class="small">Y / Northing <select id="sh-csv-y"></select></label>
+            <label class="small">Z / Height <select id="sh-csv-z"></select></label>
+            <label class="small">Label (shown on hover) <select id="sh-csv-l"></select></label>
+            <label class="small">Coordinate system <select id="sh-csv-crs"><option value="0">The project's</option><option value="2100">GGRS87 / Greek Grid (EPSG:2100)</option>
+              <option value="32634">WGS 84 / UTM 34N</option><option value="32635">WGS 84 / UTM 35N</option><option value="32636">WGS 84 / UTM 36N</option>
+              <option value="4326">Longitude / latitude (WGS 84)</option></select></label>
+          </div>
+          <div id="sh-csv-preview" class="small"></div>
+          <div class="row wrap"><button id="sh-csv-go" class="primary">Import points</button><button id="sh-csv-cancel" class="small-btn">Cancel</button></div>
+        </div>
+        <div id="sh-msg" class="small" style="white-space:pre-wrap"></div>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="tables" hidden><div id="tables-root" class="small"></div></div>
+    <div class="pane-sec" data-pane="geotools" hidden>
+      <div class="small">
+        <p>A few simple tools. Distances and areas are in <b>metres in the project's grid</b>. Results are new layers (or rasters) and never change the originals.</p>
+        <label class="block">Tool <select id="gt-tool">
+          <optgroup label="Vector">
+            <option value="buffer">Buffer (a zone round points, lines or polygons)</option>
+            <option value="clip">Clip (keep what is inside polygons)</option>
+            <option value="dissolve">Dissolve (merge polygons)</option>
+            <option value="centroids">Centroids / polygons to points</option>
+            <option value="count">Count points in polygons</option>
+            <option value="geomcols">Add area and length columns</option>
+            <option value="merge">Merge two layers into one</option>
+            <option value="sjoin">Spatial join (columns from the polygon each shape lies in)</option>
+            <option value="fcalc">Field calculator (new column from a formula)</option>
+            <option value="drapez">Heights from the 3D models (give flat shapes Z)</option>
+            <option value="ctxz">Heights by {context} (flat points such as soil samples: from each {context}'s own model)</option>
+          </optgroup>
+          <optgroup label="Raster (DEM)">
+            <option value="hillshade">Hillshade</option>
+            <option value="slope">Slope</option>
+            <option value="aspect">Aspect</option>
+            <option value="clipdem">Clip a DEM to polygons</option>
+            <option value="cliprast">Clip a raster (DEM or picture) to polygons</option>
+            <option value="cropdraw">Crop a raster (draw the outline on the map)</option>
+            <option value="mosaic">Merge rasters (mosaic)</option>
+            <option value="resample">Resample (new cell size)</option>
+            <option value="zonal">Zonal statistics (DEM heights in polygons)</option>
+            <option value="polygonize">Raster to polygons (DEM height classes)</option>
+            <option value="diff">Difference between two surfaces (A − B)</option>
+          </optgroup>
+          <optgroup label="Relief visualisation (finding small features in a DEM)">
+            <option value="mhill">Multi-direction hillshade</option>
+            <option value="svf">Sky-view factor</option>
+            <option value="openpos">Openness, positive (ditches and pits dark)</option>
+            <option value="openneg">Openness, negative (ridges and walls dark)</option>
+            <option value="vat">VAT: archaeological topography (general terrain)</option>
+            <option value="vatsteep">VAT: archaeological topography (steep terrain)</option>
+            <option value="vatflat">VAT: archaeological topography (flat terrain)</option>
+            <option value="cvat">Combined VAT (general + flat terrain)</option>
+            <option value="lrm">Simple local relief model</option>
+          </optgroup></select></label>
+        <div id="gt-help" class="muted"></div>
+        <div id="gt-cite" class="muted small" hidden></div>
+        <label class="block" id="gt-w-a"><span id="gt-a-label">Layer</span> <select id="gt-a"></select></label>
+        <label class="block" id="gt-w-b"><span id="gt-b-label">Second layer</span> <select id="gt-b"></select></label>
+        <div class="block" id="gt-w-rlist" hidden><div class="small"><b>Rasters to merge</b> <span class="muted">(tick at least two of the same kind; the first ticked in the list wins where they overlap)</span></div><div id="gt-rlist"></div></div>
+        <div id="gt-rinfo" class="muted small"></div>
+        <div class="row wrap">
+          <label id="gt-w-cell" title="Leave empty for the finest cell of the rasters (merge)">Cell size (m) <input id="gt-cell" type="number" step="any" min="0" placeholder="finest" style="width:6em"></label>
+          <label id="gt-w-method">Method <select id="gt-method"><option value="average">average (coarser)</option><option value="bilinear">smooth (finer)</option><option value="nearest">nearest (keep values)</option></select></label>
+          <label id="gt-w-dist">Distance (m) <input id="gt-dist" type="number" step="any" value="1" style="width:6em"></label>
+          <label id="gt-w-dissolve"><input id="gt-dissolve" type="checkbox"> merge the zones into one</label>
+          <label id="gt-w-field">Merge by <select id="gt-field"></select></label>
+          <label id="gt-w-inside"><input id="gt-inside" type="checkbox"> always inside the polygon</label>
+          <label id="gt-w-sum">Also add up <select id="gt-sum"></select></label>
+          <label id="gt-w-az">Light from (°) <input id="gt-az" type="number" value="315" style="width:5em"></label>
+          <label id="gt-w-alt">Height of light (°) <input id="gt-alt" type="number" value="45" min="1" max="89" style="width:5em"></label>
+          <label id="gt-w-dens" title="0 = keep the vertices as they are">Add a vertex every (m) <input id="gt-dens" type="number" step="any" min="0" value="0.1" style="width:5em"></label>
+          <label id="gt-w-zsrc" title="Where the new height of each point comes from">Height comes from <select id="gt-zsrc">
+            <option value="polygon">the polygon of its own {context} (its Z)</option>
+            <option value="polygonmodel">its {context} polygon, else the {context}'s 3D model</option>
+            <option value="model">the opening surface of the {context}'s 3D model</option></select></label>
+          <label id="gt-w-plyr" title="The polygons of the {contexts}: the database layer, or a polygon layer in the project with a context_key or context_uuid column">{Context} polygons <select id="gt-plyr"></select></label>
+          <div id="gt-w-filt" class="gt-filt" hidden>
+            <div class="small"><b>Only change some features</b> <span class="muted">(no condition = every feature; all conditions must be true)</span></div>
+            <div id="gt-filt-rows"></div>
+            <div class="row wrap"><button type="button" class="small-btn" id="gt-filt-add">+ Add condition</button> <span id="gt-filt-n" class="small muted"></span></div>
+            <label class="small" title="Off: the other features stay in the result exactly as they were"><input id="gt-filt-only" type="checkbox"> The result holds only the selected features</label>
+          </div>
+          <label id="gt-w-replace" title="Write the heights into this layer instead of making a copy (only for layers kept in the project; the change is in the change log)"><input id="gt-replace" type="checkbox"> Replace the layer (no copy)</label>
+          <label id="gt-w-ctxf" title="The column that links each point to its {context}. Best: a column with the {context} UUID. Automatic looks for UUIDs first, then for {aContext} number">{Context} link column <select id="gt-ctxf"></select></label>
+          <label id="gt-w-ctxt" title="Only used when the link column holds {context} NUMBERS: the column with the trench, or the trench itself (e.g. P). Not needed with UUIDs">Trench (only for numbers) <input id="gt-ctxt" type="text" placeholder="e.g. trench or P" style="width:9em"></label>
+          <label id="gt-w-onlymiss" title="Vertices that already have a height (not empty, not 0) keep it"><input id="gt-onlymiss" type="checkbox" checked> Only where Z is missing or zero</label>
+          <label id="gt-w-brk" title="One number = a class every that many metres (0.5). Several numbers = those heights (10, 12.5, 15)">Class every / at heights (m) <input id="gt-brk" type="text" value="0.5" style="width:9em"></label>
+          <label id="gt-w-minc" title="Patches smaller than this many cells are left out">Smallest patch (cells) <input id="gt-minc" type="number" min="1" value="4" style="width:5em"></label>
+          <label id="gt-w-fcn">New column <input id="gt-fcn" type="text" value="calc" style="width:9em"></label>
+          <div id="gt-w-fce" class="block"><label>Formula <textarea id="gt-fce" rows="3" style="width:100%" placeholder="e.g.  round([Weight_g] / [Count], 2)    or    if([Depth] > 0.5, 'deep', 'shallow')"></textarea></label>
+            <div class="row wrap"><button type="button" class="small-btn" id="gt-fcc">Check on the first features</button> <span id="gt-fcm" class="small muted"></span></div>
+            <div class="muted small">Columns in [square brackets]; text in quotes; + - * / % ^ &amp; (joins text) = != &lt; &gt; and or not; functions if, coalesce, isnull, round, floor, ceil, abs, sqrt, min, max, number, text, len, upper, lower, trim, left, right, substr, replace, contains, startswith, endswith, concat, year, month, pad; shape values $area $perimeter $length $x $y $z $type. Nothing else can run.</div></div>
+          <label id="gt-w-rad" title="How far from each cell the tool looks, in metres. About the size of the features you look for, or a little more">Search radius (m) <input id="gt-rad" type="number" step="any" min="0.01" value="5" style="width:5em"></label>
+          <label id="gt-w-wflat" title="How much of the flat-terrain VAT is mixed with the general one. 50 = equal parts (RVT gives no figure)">Flat-terrain weight (%) <input id="gt-wflat" type="number" min="0" max="100" value="50" style="width:4em"></label>
+          <label id="gt-w-dirs" title="More directions: smoother, slower">Directions <input id="gt-dirs" type="number" min="4" max="64" value="16" style="width:4em"></label>
+          <label id="gt-w-z" title="Exaggerate the heights (1 = true)">Height factor <input id="gt-z" type="number" step="any" value="1" min="0.01" style="width:5em"></label>
+        </div>
+        <label class="block">Result name <input id="gt-name" type="text" style="width:100%"></label>
+        <div class="row"><button id="gt-go" class="primary">Run</button></div>
+        <div id="gt-msg" class="muted"></div>
+        <div id="gt-fixrow" hidden><button id="gt-tofix">Send to the fix list</button> <span id="gt-fixmsg" class="muted"></span></div>
+      </div>
+    </div>
+
+    <div class="pane-sec" data-pane="annot" hidden>
+      <div class="row"><input id="annot-q" type="search" placeholder="Search the notes…" style="flex:1 1 140px"><select id="annot-status" title="Which notes to list" style="flex:0 0 auto;width:auto"><option value="all">All</option><option value="open">Open</option><option value="done">Done</option></select></div>
+      <div id="annot-count" class="small muted"></div>
+      <div id="annot-list"></div>
+    </div>
+    <div class="pane-sec" data-pane="draw" hidden>
+      <div class="small">
+        <div id="dr-sec">
+          <b>Draw new shapes</b>
+          <p class="muted">Click on the models to put points, lines or polygons into a layer of your own, saved in the project. Heights come from the surface under each click. Export the layer below.</p>
+          <label class="block">Into <select id="dr-into"></select></label>
+          <div class="row wrap dr-modes" id="dr-modes" role="toolbar" aria-label="Shape tools">
+            <button type="button" class="small-btn dr-mode" data-m="add" title="Draw: click on the models to add points, lines or polygons">✎ Draw</button>
+            <button type="button" class="small-btn dr-mode" data-m="select" title="Select: click a shape (Shift+click adds more)">⬚ Select</button>
+            <button type="button" class="small-btn dr-mode" data-m="vertex" title="Vertices: click a shape, then drag a vertex, drag a small square on an edge to add a vertex, or type the coordinates">◇ Vertices</button>
+            <button type="button" class="small-btn dr-mode" data-m="move" title="Move: drag a shape, or type how far to move it">✥ Move</button>
+            <button type="button" class="small-btn" id="ed-undo" title="Undo (Ctrl+Z). While drawing: removes the last point">↶ Undo</button>
+            <button type="button" class="small-btn" id="ed-redo" title="Redo (Ctrl+Y)">↷ Redo</button>
+          </div>
+          <div id="dr-addctl">
+          <label class="block" id="dr-w-lname">New layer name <input id="dr-lname" value="Drawn shapes"></label>
+          <label class="block">Shape <select id="dr-kind"><option value="point">Points</option><option value="line">Lines</option><option value="polygon" selected>Polygons</option></select></label>
+          <div class="block" id="dr-w-fields">
+            <div class="small">Attributes of the new layer <span class="muted">(Name and Note are always there)</span></div>
+            <div id="dr-fieldrows"></div>
+            <div class="row"><button id="dr-addfield" type="button" class="small-btn" title="Add an attribute: give it a name and choose its type (text, whole number, decimal number, yes / no, date)">+ Add attribute</button></div>
+          </div>
+          <label class="block">Name <input id="dr-label" placeholder="label of the next shape"></label>
+          <label class="block">Note <input id="dr-note" placeholder="optional"></label>
+          <div id="dr-extra"></div>
+          <div class="row"><button id="dr-start" class="primary">Start drawing</button><button id="dr-finish" class="small-btn" title="Enter or double-click">Finish shape</button><button id="dr-del" class="small-btn" title="Remove the last shape of the chosen layer">Delete last shape</button></div>
+          </div>
+          <div id="ed-panel" class="ed-panel" hidden></div>
+          <div class="row"><button id="dr-tbl" class="small-btn" title="Open the attribute table of the chosen layer">Attribute table…</button></div>
+          <div id="dr-msg" class="muted"></div>
+          <div id="dr-shapes"></div>
+        </div>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="export" hidden>
+      <div class="small">
+        <div id="ex-sec">
+          <b>Export a layer</b>
+          <p class="muted">Save any shapes layer (your own, or one a tool made) as a file for ArcGIS Pro or QGIS. The layer keeps its project coordinates, with Z where it has Z.</p>
+          <label class="block">Layer <select id="ex-layer"></select></label>
+          <label class="block">As <select id="ex-fmt">
+            <option value="shp">Shapefile (.zip with .shp .shx .dbf .prj)</option>
+            <option value="gpkg">GeoPackage (.gpkg)</option>
+            <option value="geojson">GeoJSON</option>
+            <option value="csv">CSV with WKT</option>
+          </select></label>
+          <div id="ex-gp" hidden>
+            <div class="muted small">A GeoPackage can hold many layers: add the others here. Each becomes a table in the same file.</div>
+            <div id="ex-extra"></div>
+            <div class="row"><button id="ex-add" type="button" class="small-btn">Add another layer</button></div>
+            <label class="block small" id="ex-gpname-w" hidden>File name <input id="ex-gpname" type="text" value="layers" style="width:100%"></label>
+          </div>
+          <div class="row"><button id="ex-go">Download</button></div>
+          <div id="ex-msg" class="muted"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pane-sec" data-pane="landscape" hidden>
+      <div id="ls-root" class="ls-root"></div>
+    </div>
+    <div class="pane-sec" data-pane="viewshed" hidden>
+      <div class="small">
+        <p><b>What can be seen from one place</b>, and whether one place can see another. The surface is the models shown in the 3D view, or a DEM from <b>Rasters</b>. Only what is in that surface can block the view: a wall that is not modelled, or plants, are not there.</p>
+        <label class="block">Surface <select id="vw-surface"></select></label>
+        <div class="row wrap" id="vw-cell-row"><label title="The models are read from above into a grid of heights with cells this size. Empty: as fine as about 900 cells across allows.">Cell size on the models (m) <input id="vw-cell" type="number" min="0.01" step="any" placeholder="auto" style="width:6em"></label></div>
+        <div class="row wrap"><button id="vw-pick" class="small-btn" type="button">Click the viewpoint</button></div>
+        <div id="vw-obs" class="muted">No viewpoint yet.</div>
+        <div class="row wrap">
+          <label title="Height of the eye above the ground at the viewpoint. 1.6 m is a standing adult; use the height of a wall top or a roof to look from there.">Eye height (m) <input id="vw-eye" type="number" min="0" step="any" value="1.6" style="width:5em"></label>
+          <label title="Height above the ground of what is looked for: 0 = the ground itself, 1.6 = a standing person, more for a building or smoke">Target height (m) <input id="vw-target" type="number" min="0" step="any" value="0" style="width:5em"></label>
+          <label title="Only look this far. Empty: the whole surface.">Radius (m) <input id="vw-radius" type="number" min="0" step="any" placeholder="all" style="width:6em"></label>
+        </div>
+        <div class="row wrap"><label title="The earth's curve and the bending of light lower distant ground: under a millimetre at 100 m, 1.7 m at 5 km. Automatic: used when looking further than 1 km.">Earth's curve <select id="vw-curve"><option value="auto" selected>automatic (beyond 1 km)</option><option value="on">on</option><option value="off">off</option></select></label></div>
+        <label class="block">Layer name <input id="vw-name" type="text" style="width:100%" placeholder="Viewshed from E …, N …"></label>
+        <div class="row wrap"><button id="vw-go" class="primary" disabled>Calculate what can be seen</button><button id="vw-los" class="small-btn" type="button" disabled>Line of sight: click a target</button></div>
+        <div id="vw-msg" class="muted" style="white-space:pre-wrap"></div>
+        <details class="small"><summary>How it works</summary>
+          <p>From the eye a straight line is drawn to every cell of the surface inside the radius. The cell is seen when no ground on the way rises above that line. A line of sight is one such line, drawn in the 3D view: green where the ground under it can be seen, red where it cannot.</p>
+          <p>The result is a layer in Layers (green = seen, red = not seen) with the area of every patch; the viewpoint, eye height and radius are written in its fields and in its layer notes, so a map made from it says how it was made. The edge of a viewshed depends on small errors in the heights: read it as approximate.</p>
+        </details>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="contours" hidden>
+      <div class="small">
+        <p>Contour lines (topolines) from a <b>DEM</b> in <b>Rasters</b>, as a normal layer: it stays on in every tab (Architecture too), can be styled, labelled, hidden and saved with the project. Heights are the DEM's own (the <b>Shift</b> in Rasters, which only moves the drawing, is not added).</p>
+        <label class="block">DEM <select id="ct-dem"></select></label>
+        <div id="ct-info" class="muted"></div>
+        <div class="row wrap">
+          <label>Interval (m) <input id="ct-interval" type="number" step="any" min="0.01" value="1" style="width:6em"></label>
+          <label>Start at (m) <input id="ct-base" type="number" step="any" value="0" style="width:6em" title="Levels are start + k × interval"></label>
+          <label>Bold line every <input id="ct-index" type="number" min="1" step="1" value="5" style="width:4em"> lines</label>
+        </div>
+        <div class="row wrap">
+          <label>Smoothing <select id="ct-smooth"><option value="0">none</option><option value="1" selected>light</option><option value="2">medium</option><option value="3">strong</option></select></label>
+          <label>Drop lines shorter than (m) <input id="ct-minlen" type="number" min="0" step="any" value="2" style="width:5em"></label>
+        </div>
+        <label class="block">Layer name <input id="ct-name" type="text" style="width:100%"></label>
+        <div class="row"><button id="ct-go" class="primary">Make contours</button></div>
+        <div id="ct-msg" class="muted"></div>
+        <div class="muted">Note: the contours follow the DEM as loaded (cell size above). For finer lines, raise <b>Detail</b> for the raster in Rasters. DEM noise shows as wobbly lines: use more smoothing or a larger interval.</div>
+      </div>
+    </div>
+
+    <div class="pane-sec" data-pane="xform" hidden>
+      <div class="small">
+        <p>Put a <b>layer</b> (points, lines, polygons, database layers) or a <b>raster</b> in the right place. The original numbers are never changed: the transform is applied when it is drawn and <b>Remove transform</b> puts everything back. (Models keep their own <b>Align</b> tool.)</p>
+        <label class="block">Layer <select id="xf-layer"></select></label>
+        <div id="xf-state" class="muted"></div>
+        <div class="al-mode small">
+          <b>Do</b>
+          <label><input type="radio" name="xf-mode" value="crs" checked> Reproject</label>
+          <label><input type="radio" name="xf-mode" value="move"> Move / turn / scale</label>
+          <label><input type="radio" name="xf-mode" value="warp"> Warp (control points)</label>
+          <label><input type="radio" name="xf-mode" value="z"> Heights only</label>
+        </div>
+        <div id="xf-crs" class="xf-box">
+          <div>The numbers of this layer are in a system other than the project's (<span id="xf-projcrs"></span>), e.g. a local site grid or Greek Grid.</div>
+          <label class="block">Their coordinate system
+            <select id="xf-crs-how"><option value="epsg">an EPSG code</option><option value="prj">a .prj file</option></select></label>
+          <input id="xf-epsg" type="number" placeholder="e.g. 2100 (Greek Grid) or 32634 (UTM 34N)" style="width:100%">
+          <input id="xf-prj" type="file" accept=".prj,.txt" hidden>
+        </div>
+        <div id="xf-move" class="xf-box" hidden>
+          <div class="row wrap">
+            <label>Shift E (m) <input id="xf-dE" type="number" step="any" value="0" style="width:6em"></label>
+            <label>Shift N (m) <input id="xf-dN" type="number" step="any" value="0" style="width:6em"></label>
+            <label>Turn (° anticlockwise) <input id="xf-rot" type="number" step="any" value="0" style="width:6em"></label>
+            <label>Scale <input id="xf-scale" type="number" step="any" value="1" style="width:6em"></label>
+          </div>
+          <div class="muted">Turning and scaling are about the centre of the layer.</div>
+        </div>
+        <div id="xf-warp" class="xf-box" hidden>
+          <div>One line per control point: <b>from E, from N, to E, to N</b> (a point of this layer, and where it should be). Paste from a spreadsheet; commas, tabs or spaces.</div>
+          <textarea id="xf-pairs" rows="5" style="width:100%" placeholder="e.g.&#10;150.5 3476.4 375720.2 4083510.8&#10;181.2 3490.0 375751.0 4083524.1"></textarea>
+          <label class="block">Method
+            <select id="xf-method">
+              <option value="similarity">Similarity: shift + turn + one scale (shapes stay shapes; 2+ points)</option>
+              <option value="affine">Affine: also stretches and shears (rubber-sheet; 3+ points, spread over an area)</option>
+              <option value="shift">Shift only (1+ points)</option>
+            </select></label>
+          <div id="xf-fit"></div>
+        </div>
+        <fieldset class="xf-box"><legend>Heights (Z)</legend>
+          <div class="muted">The project's heights are on the <b id="xf-vproj">EGM2008</b> geoid (orthometric). Say what this layer's heights are:</div>
+          <label class="block"><select id="xf-vmode">
+            <option value="none">already the same as the project: no change</option>
+            <option value="ellip">ellipsoidal (raw GNSS / WGS 84 heights): subtract the geoid height N</option>
+            <option value="offset">another geoid or a local datum: add an offset</option>
+          </select></label>
+          <label class="block" id="xf-N-wrap" hidden>Geoid height N at the site (m) <input id="xf-N" type="number" step="any" style="width:7em"></label>
+          <label class="block" id="xf-off-wrap" hidden>Offset to add (m) <input id="xf-off" type="number" step="any" value="0" style="width:7em"></label>
+          <div class="muted" id="xf-vnote"></div>
+        </fieldset>
+        <div class="row">
+          <button id="xf-apply">Apply</button>
+          <button id="xf-reset" class="small-btn">Remove transform</button>
+        </div>
+        <div id="xf-msg" class="muted"></div>
+      </div>
+    </div>
+
+    <div class="pane-sec" data-pane="align" hidden>
+      <div class="small">
+        <ol class="howto">
+          <li><b>Reference</b> (left): a model already in place, usually an end-of-season model of the trench.</li>
+          <li><b>Model to align</b> (right): the model to move.</li>
+          <li><b>Start picking</b>: click a feature on the left, then the same feature on the right (a stone corner, a nail, a target). Pairs are numbered on both sides.</li>
+          <li>Pick at least 3 pairs, spread around the model and not in a line; 5–8 is better. Drag to turn each side; scroll to zoom.</li>
+          <li>Check the residuals: a pair much worse than the others is usually a mis-click: delete it. Then <b>Apply</b>.</li>
+        </ol>
+        <div class="al-mode small">
+          <b>Align to</b>
+          <label><input type="radio" name="al-mode" value="model" checked> another model (point pairs)</label>
+          <label><input type="radio" name="al-mode" value="known"> known points (targets, total station)</label>
+        </div>
+        <div id="al-known" hidden>
+          <div class="muted small">Surveyed points, e.g. photogrammetry targets: import a CSV (columns name, E, N, Z, with or
+            without a header; PNEZ and PENZ both work) or type them in. Then <b>Start picking</b>: choose a point in the
+            list and click it on the model. At least 3 points, spread out.</div>
+          <div class="row wrap"><label class="small-btn file-btn">Import CSV / TXT…<input type="file" id="al-known-file" accept=".csv,.txt,.tsv,.xyz" hidden></label>
+            <button id="al-known-clear" class="small-btn">Clear list</button>
+            <button id="al-k-show" class="small-btn" title="Temporary red dots with names where the targets are, in the main 3D view (not saved)">Show targets in GIS</button></div>
+          <div id="al-known-note" class="muted small"></div>
+          <div class="row al-known-add"><input id="al-k-name" placeholder="Name"><input id="al-k-e" placeholder="E" inputmode="decimal">
+            <input id="al-k-n" placeholder="N" inputmode="decimal"><input id="al-k-z" placeholder="Z" inputmode="decimal">
+            <button id="al-k-add" class="small-btn">Add</button></div>
+          <div id="al-known-list"></div>
+        </div>
+        <label class="small"><span id="al-src-caption">Model to align (right)</span> <select id="al-src"></select></label>
+        <label class="small" id="al-ref-label">Reference (left) <select id="al-ref"></select></label>
+        <label class="small check" id="al-same-row" title="List only reference models from the same trench as the model to align. Untick to list every model that is switched on.">
+          <input type="checkbox" id="al-same-trench" checked> Only models from the same trench <span id="al-same-note" class="muted"></span></label>
+        <div class="muted small">Only models that are switched on (loaded) are listed.</div>
+        <div class="row wrap">
+          <button id="al-start" class="primary">Start picking</button>
+          <button id="al-stop" class="small-btn" hidden>Close split view</button>
+        </div>
+        <div class="row wrap" id="al-viewbtns" hidden>
+          <button id="al-match-r" class="small-btn" title="Turn the right view to look from the same direction as the left">Match view →</button>
+          <button id="al-match-l" class="small-btn" title="Turn the left view to look from the same direction as the right">← Match view</button>
+          <button id="al-undo" class="small-btn">Undo last point</button>
+          <button id="al-clear" class="small-btn">Clear points</button>
+        </div>
+        <label class="small chk"><input type="checkbox" id="al-scale"> Also adjust scale (model built without a scale bar)</label>
+        <label class="small chk"><input type="checkbox" id="al-vertical"> Rotate about the vertical only (model already level)</label>
+        <label class="small chk"><input type="checkbox" id="al-preview" checked> Show the aligned model over the reference (left)</label>
+        <div id="al-pairs"></div>
+        <div id="al-result" class="small"></div>
+        <div class="row wrap"><button id="al-apply" class="primary" disabled>Apply alignment</button></div>
+        <h3>Aligned models</h3>
+        <div id="al-list" class="small"></div>
+      </div>
+    </div>
+
+    <div class="pane-sec" data-pane="symbology" hidden>
+      <label class="small">Layer <select id="sym-layer"></select></label>
+      <div id="sym-points">
+      <label class="small">Colour by
+        <select id="sym-mode">
+          <option value="single">Single colour</option>
+          <option value="categories">Categories (unique values of a column)</option>
+          <option value="graduated">Graduated (numbers, colour ramp)</option>
+        </select></label>
+      <div class="row" id="sym-single"><label class="small inline">Colour <input type="color" id="sym-color"></label> <span id="sym-pic-single"></span></div>
+      <label class="small" id="sym-field-wrap">Column <select id="sym-field"></select></label>
+      <div class="row" id="sym-grad">
+        <label class="small">Classes <input type="number" id="sym-n" min="2" max="9" value="5"></label>
+        <label class="small">Method <select id="sym-method"></select></label>
+        <label class="small">Ramp <select id="sym-ramp"></select></label>
+        <label class="small" id="sym-interval-wrap" hidden>Class width <input type="number" id="sym-interval" step="any" min="0" style="width:6em"></label>
+      </div>
+      <div id="sym-breaks-wrap" class="sym-breaks-box">
+        <label class="small block" title="Ready-made class breaks from specialists (ppm). Sets the breaks below; you can still edit them">Saved breaks <select id="sym-preset"><option value="">(none)</option><option value="pb">Lead (Pb) in soil, ppm</option><option value="cu">Copper (Cu) in soil, ppm</option></select></label>
+        <div class="row wrap"><button id="sym-savebreaks" type="button" title="Keep the class breaks this layer has now (and its colour ramp) under a name, so you can pick them again from Saved breaks on any layer">Add current to saved breaks</button>
+          <button id="sym-delbreaks" type="button" title="Remove one of your saved break sets">Remove a saved set…</button></div>
+        <label class="small block">Class breaks (type your own) <input type="text" id="sym-breaks" style="width:100%" placeholder="e.g. 0, 10, 50, 200"></label>
+        <div class="row wrap"><button id="sym-reset" type="button" title="Back to 5 classes by quantile, with no typed breaks">Reset to default</button>
+          <span class="muted small">Separate values with commas. The lowest and highest value are added for you, so 3 breaks make 4 classes. Typing here switches the method to Manual.</span></div>
+      </div>
+      <div id="sym-hist" class="sym-hist"></div>
+      <div id="sym-classes" class="sym-classes"></div>
+      <label class="small">Transparency <input type="range" id="sym-opacity" min="0.05" max="1" step="0.05"></label>
+      <label class="small" id="sym-size-wrap"><span id="sym-size-lab">Point size (cm)</span> <input type="range" id="sym-size" min="1" max="20" step="0.5"></label>
+      <label class="small" id="sym-screen-wrap" title="For points on a map of a wide area (sites, not {finds} in a trench): the markers stay the same size on screen however far you zoom out or in"><input type="checkbox" id="sym-screen"> Same size on screen at any zoom</label>
+      <label class="small" id="sym-fill-wrap"><input type="checkbox" id="sym-fill"> Fill polygons</label>
+      <label class="small">Label field <select id="sym-label"></select></label>
+      <div class="muted small">Tick boxes switch classes on and off (also in Contents, under the layer).</div>
+      </div>
+      <div id="sym-solid" hidden></div>
+      <div id="sym-raster" hidden></div>
+    </div>
+
+    <div class="pane-sec" data-pane="query" hidden>
+      <div id="query-builder" class="qb">
+        <label class="small">Name <input id="q-name" placeholder="e.g. Phase B {finds}"></label>
+        <label class="small">Layer <select id="q-layer"></select></label>
+        <div id="q-conditions"></div>
+        <button id="q-add-cond" class="small-btn">+ condition</button>
+        <div class="row">
+          <label class="small">Show as
+            <select id="q-mode">
+              <option value="layer" selected>Only matching features (filter this layer)</option>
+              <option value="points">Matching features as a new layer</option>
+              <option value="filter">Filter models</option>
+              <option value="highlight">Highlight models</option>
+            </select>
+          </label>
+          <label class="small">Colour <input type="color" id="q-color" value="#e8593c"></label>
+        </div>
+        <label class="small" id="q-link-wrap" hidden>Link to models via column
+          <select id="q-link"></select>
+        </label>
+        <div id="q-error" class="error small"></div>
+        <button id="q-run" class="primary">Apply</button>
+      </div>
+      <div class="muted small">"Only matching features" works like a definition query in ArcGIS Pro:
+        the layer shows nothing else until you clear the filter (× next to it in Contents).
+        Choose AND / OR in front of each extra condition; AND is evaluated before OR.</div>
+    </div>
+
+    <div class="pane-sec" data-pane="volume" hidden>
+      <div class="small vol">
+        <p class="muted">The volume of {aContext} is the space between its <b>opening surface</b> (its own model) and its
+          <b>closing surface</b> (the model that closes it: the top of the {context} below). The result is drawn as a solid.</p>
+        <h3>Method</h3>
+        <label class="block"><input type="radio" name="vol-method" value="polygon" checked> <b>By polygon</b>: the footprint is the {context}'s outline from the database</label>
+        <label class="block"><input type="radio" name="vol-method" value="photo"> <b>By photogrammetry</b>: the footprint is wherever both surface models exist</label>
+        <label class="block"><input type="radio" name="vol-method" value="stack"> <b>Stacked (no overlaps)</b>: every model of the trench is a layer; the ground between two layers goes to one {context}, so the solids fit together like a layer cake</label>
+        <label class="block" id="vol-tol-row" hidden>Surfaces closer than <input type="number" id="vol-tol" value="5" min="1" max="50" step="1" style="width:56px"> mm count as the same surface
+          <span class="muted">(two models of the same ground; thinner layers are not resolved)</span></label>
+        <label class="block">Trench <select id="vol-trench"></select></label>
+        <label class="block">{Context} <select id="vol-context"></select></label>
+        <label class="block">Grid cell <select id="vol-cell"><option value="0.02">2 cm (fine, slow for big {contexts})</option><option value="0.05" selected>5 cm</option><option value="0.1">10 cm</option><option value="0.2">20 cm</option></select></label>
+        <label class="block" title="Ground that lies inside a structure polygon is wall stone, not deposit: it is left out of the volume, counted on its own and drawn hatched in the solid. Needs the layer structure_polygons."><input type="checkbox" id="vol-walls"> Cut the walls out (structure polygons)</label>
+        <div class="row"><button id="vol-go" class="primary">Calculate</button><button id="vol-clear" class="small-btn">Clear solids</button></div>
+        <div id="vol-msg" class="muted"></div>
+        <div id="vol-table"></div>
+        <div class="row"><button id="vol-save" class="primary" disabled title="Keep these solids as a layer (Analyses panel) with its own symbology">Save solids as a layer</button><button id="vol-csv" class="small-btn" disabled>Download CSV</button>
+          <label><input type="checkbox" id="vol-show" checked> Show the solids</label>
+          <label><input type="checkbox" id="vol-label" checked> Label them</label>
+          <button id="vol-label-reset" class="small-btn" title="Put every label back at its solid">Reset labels</button></div>
+        <div class="muted small">Hover a solid or a model to see its label.</div>
+        <h3>Statistics per volume</h3>
+        <p class="muted">Add what to count in each {context} (e.g. pottery sherds, weight in grams), then <b>Calculate statistics</b>: the totals and the amount <b>per m³</b> of the volumes above. {Finds} are counted in the {context} of their {unit} or {bag}.</p>
+        <label class="block">Source <select id="vs-source"></select></label>
+        <label class="block">Measure <select id="vs-measure"></select></label>
+        <label class="block">Split by (optional) <select id="vs-category"></select></label>
+        <div class="row"><button id="vs-add" class="small-btn">Add to the list</button></div>
+        <div id="vs-list"></div>
+        <div class="row"><button id="vs-go" class="primary" disabled>Calculate statistics</button><button id="vs-csv" class="small-btn" disabled>Download CSV</button></div>
+        <div id="vs-msg" class="muted"></div>
+        <label class="block">Colour the solids by <select id="vs-color"><option value="ctx">{Context} (a colour each)</option></select></label>
+        <label class="block">Colour ramp <select id="vs-ramp"></select></label>
+        <div id="vs-legend" class="small"></div>
+        <label class="block" title="Values of a split that are not real kinds (e.g. Too Small, Unknown): left out of kinds, Shannon, Simpson and evenness. Separate with commas. Also used by {Bulks} layers.">Leave out of diversity <input id="vs-divex" placeholder="e.g. Too Small, Unknown"></label>
+        <div class="row wrap" id="vs-cov-row" hidden title="A coverage column: one statistic as a percentage of another, e.g. analysed sherds as % of the {bags}' object count">Coverage:
+          <select id="vs-cov-num"></select> as % of <select id="vs-cov-den"></select></div>
+        <div id="vs-table"></div>
+        <details class="howto"><summary>How it is calculated, and its limits</summary>
+          <p>A grid (the cell size above) is laid over the footprint. At each grid corner the height of the opening and of the closing surface is read; a cell's thickness is the average of its four corners, and the volume is the sum of thickness × cell area. The solid drawn (top, bottom and walls, watertight) is built from the same grid, so it is exactly what was measured.</p>
+          <p>A surface seen from above has one height per place, so overhangs and undercuts are not represented. Where the closing surface lies above the opening surface that part counts as zero and is reported. The models of the trench must be switched on (loaded). {AContext} needs its own model and the model that closes it.</p>
+          <p><b>Statistics:</b> the {finds} of {aContext} (counted through their {unit} or {bag}, from the same sources as {Bulks}) are divided by the {context}'s calculated volume. {AFind} is attributed to the whole {context}, not to a place inside it; {contexts} without a volume show no density. The colours in the tables match the solids.</p>
+          <p>Truly closed meshes cut from the two photogrammetric meshes themselves (including walls and overhangs) are planned; for trench excavation this grid method gives the same volume to within the cell size.</p></details>
+      </div>
+    </div>
+    <div class="pane-sec" data-pane="bulk" hidden>
+      <div class="small bk">
+        <details class="howto" id="bk-howto">
+          <summary>How {bulks} work</summary>
+          <p><b>{Bulks}</b> are {finds} collected in {bags} (pottery sherds, obsidian, bone, shell…) instead of
+            being recorded one by one as {finds}. Each {bag} belongs to {aUnit}, or directly to {aContext}. This tool adds
+            them up and draws the totals on the excavated polygons, so you can see where they concentrate.</p>
+          <p>Two kinds of source:</p>
+          <ul>
+            <li><b>Analysed {finds}</b>: what the specialists record piece by piece (each pottery sherd's fabric,
+              shape, decoration and surface; each obsidian piece's raw material, blank, retouch and size; metal
+              type and process; samples taken). Each piece is counted in the {unit} of its {bag}. Split by any of
+              these, e.g. pottery by <i>fabric</i> or <i>decoration</i>.</li>
+            <li><b>{Bag} totals</b>: the counts and weights written on each {bag}, which include sherds that were
+              counted but not analysed one by one.</li>
+          </ul>
+          <p><b>Material</b> comes first: pottery, obsidian, metal, samples (soil chemistry) and every other type of {bag}
+            the database holds (animal bone, shell …); <b>Data</b> then lists what is recorded for it, and <b>Only</b> narrows it
+            to one value of any column (e.g. one fabric, one raw material). <b>Diversity</b> (in step 4) colours each polygon by how
+            many different kinds it holds and how evenly: e.g. the fabric diversity of the pottery of each {context}.</p>
+          <ol>
+            <li><b>What to count</b>: the source (e.g. analysed pottery sherds), whether to count records or add
+              up a number (sherd counts, weight in grams, obsidian length), and optionally a category to split by (e.g. fabric),
+              which gives the colours.</li>
+            <li><b>Where</b>: everything, or one project/area, one trench or one {context}. Each list only offers
+              what lies inside the choice above it.</li>
+            <li><b>Show per</b>: <i>{unit}</i> (each {unit} polygon's own total), <i>{context}</i> (its {units} added up),
+              <i>trench</i> (all its {contexts} added up, on the trench outline) or <i>area</i> (all trenches of
+              the area added up, drawn on their trench outlines).</li>
+            <li><b>Draw as</b>: <i>coloured polygons</i> (darker = more; the values are split into classes of
+              equal size) or <i>dots</i> (one dot per N {finds}, scattered at random inside the polygon on the
+              surface, coloured by category).</li>
+          </ol>
+          <p>The new layer appears under <b>Layers</b> with its legend: click a colour there to change
+            it. Click a polygon or a dot for its totals. {Finds} that cannot be placed on a polygon (for example a
+            {bag} linked to a whole {context} when showing per {unit}) are counted in the summary, not drawn.</p>
+        </details>
+        <h4>1. What to count</h4>
+        <label class="small">Material <select id="bk-material" title="The kind of {find}: pottery, obsidian, animal bone, shell, metal, samples (soil chemistry) ..."></select></label>
+        <label class="small">Data <select id="bk-source" title="Which records of that material to count"></select></label>
+        <div id="bk-note" class="muted small"></div>
+        <label class="small">Count <select id="bk-measure"></select></label>
+        <div id="bk-local" hidden>
+          <div class="muted small">A table in this project (e.g. soil chemistry readings or bone counts), tied to {contexts} by its {context} uuid.</div>
+          <label class="small">What <select id="bk-lstat">
+            <option value="median">Median of a column</option><option value="mean">Mean of a column</option>
+            <option value="max">Highest value of a column</option><option value="min">Lowest value of a column</option>
+            <option value="sum">Sum of a column</option><option value="n">Number of readings (rows)</option>
+            <option value="bdl">% of readings below detection</option><option value="ratio">Ratio of two columns (median)</option>
+            <option value="taxa">Split into columns (one colour each; e.g. cattle, sheep / goat, pig)</option></select></label>
+          <label class="small" id="bk-lcol-wrap">Column <select id="bk-lcol"></select></label>
+          <label class="small" id="bk-lcol2-wrap">Divided by <select id="bk-lcol2"></select></label>
+          <div id="bk-ltaxa-wrap"><div class="small">Columns that make up the split:</div><div id="bk-ltaxa" class="small"></div>
+            <label class="small">Multiply by (e.g. NISP, when the columns are shares) <select id="bk-lmul"></select></label></div>
+          <div class="row wrap" id="bk-lbdl-wrap"><label class="small">Below-detection value <input type="number" id="bk-lbdl" step="any" style="width:6em" placeholder="none"></label>
+            <label class="small"><select id="bk-lbdlmode"><option value="skip">left out of the statistic</option><option value="zero">counted as 0</option></select></label>
+            <span class="muted small">The value the instrument writes when an element is not detected ({ex.no_value}). It is not a real measurement.</span></div>
+        </div>
+        <label class="small" id="bk-cat-wrap">Split by (colours; optional) <select id="bk-category"></select></label>
+        <div class="row" id="bk-filter"><label class="small">Only <select id="bk-ffield" title="Count only the records whose column has this value (optional)"></select></label>
+          <label class="small"><select id="bk-fvalue"></select></label></div>
+        <h4>2. Where</h4>
+        <label class="small">Project / area <select id="bk-area"></select></label>
+        <label class="small">Trench <select id="bk-trench"></select></label>
+        <label class="small">{Context} <select id="bk-context"></select></label>
+        <h4>3. Show per</h4>
+        <select id="bk-target">
+          <option value="asus">{Unit} (each {unit} polygon)</option>
+          <option value="context_polygons" selected>{Context} ({units} added up)</option>
+          <option value="trenches">Trench (on the trench outline)</option>
+          <option value="areas">Area (all its trenches added up)</option>
+        </select>
+        <h4>4. Draw as</h4>
+        <select id="bk-display">
+          <option value="choropleth">Coloured polygons (darker = more)</option>
+          <option value="dots">Dots (one dot per N, coloured by category)</option>
+          <option value="diversity">Diversity of the split (e.g. of fabrics) per polygon</option>
+        </select>
+        <div class="row" id="bk-div-wrap"><label class="small">Index <select id="bk-div">
+          <option value="H">Shannon diversity H'</option><option value="D">Simpson diversity 1 − D</option>
+          <option value="S">richness (number of kinds)</option><option value="J">evenness J</option></select></label>
+          <span class="muted small">of the “Split by” categories; needs a split.</span></div>
+        <div class="row" id="bk-choro">
+          <label class="small">Classes <input type="number" id="bk-n" min="2" max="9" value="5"></label>
+          <label class="small">Colours <select id="bk-ramp"></select></label>
+          <label class="small" title="Ready-made class breaks from specialists. Automatic picks the lead or copper scale when the column is called Pb / Lead or Cu / Copper, and otherwise the local background (how far above this site's own typical level)">Breaks <select id="bk-breaks"><option value="auto">Automatic</option><option value="">Quantiles</option><option value="pb">Lead (Pb), ppm</option><option value="cu">Copper (Cu), ppm</option><option value="local">Local background (any element)</option></select></label>
+        </div>
+        <div class="row" id="bk-dots-wrap">
+          <label class="small">One dot = <input type="number" id="bk-per" min="1" value="5"></label>
+          <label class="small">Dot size (cm) <input type="number" id="bk-size" min="1" max="30" step="0.5" value="3.5"></label>
+        </div>
+        <div id="bk-error" class="error small"></div>
+        <button id="bk-run" class="primary">Create layer</button>
+        <div id="bk-summary" class="small"></div>
+      </div>
+    </div>
+
+    <div class="pane-sec" data-pane="add3d" hidden>
+      <div class="small">
+        <details id="bi" open>
+          <summary><b>Bulk import</b> <span class="muted">many models at once (e.g. a whole trench exported from Metashape)</span></summary>
+          <p class="muted">Choose the <b>parent folder</b> (e.g. <i>_exports\TrenchP</i>). Every folder inside that holds a model
+            (OBJ + MTL + textures) is listed; the ortho TIFFs are skipped. The models are linked to the trench, then you work
+            through them: <b>align</b> → <b>crop / divide</b> into {contexts} → <b>name</b> the parts.</p>
+          <div class="row"><button id="bi-pick" class="primary">Choose parent folder…</button><span id="bi-scan" class="muted"></span></div>
+          <div id="bi-opts" hidden>
+            <label class="small">Trench code <input id="bi-trench" size="6" spellcheck="false" title="The models appear under the folder TrenchX in the project tree"></label>
+            <div class="row small">
+              <label><input type="radio" name="bi-mode" value="link" checked> Link in place <span class="muted">(nothing copied, recommended)</span></label>
+              <label><input type="radio" name="bi-mode" value="copy"> Copy into project</label>
+            </div>
+            <label class="small"><input type="checkbox" id="bi-tronly" checked> Link each model to the {context} its name gives (<code>Q88b89a</code> opens {context} 89 → Q/89); models whose name gives no {context} are linked to the trench only (divide them later)</label>
+            <div class="row small"><button id="bi-all" class="small-btn">All</button><button id="bi-none" class="small-btn">None</button><span id="bi-count" class="muted"></span></div>
+            <div id="bi-list" class="small" style="max-height:240px;overflow:auto"></div>
+            <div id="bi-msg" class="error small"></div>
+            <div class="row"><button id="bi-go" class="primary" disabled>Import selected</button></div>
+          </div>
+          <div class="muted small">Imported models you still have to align or divide are listed in the <b>Work list</b> tab at the top.</div>
+        </details>
+        <hr>
+        <p class="muted">Choose the OBJ <b>together with</b> its MTL and texture image(s) (Ctrl+click
+          to select several), and any .wld3/.xyz/.json georeference file. <b>Copy into project</b> puts
+          them in the project folder (the originals stay where they are); <b>Link in place</b> leaves them where they are and reads
+          them from there each time (the folder must stay reachable). Without the texture image the model is grey.</p>
+        <div class="row"><button id="add-pick-dir" class="primary" title="Copies the OBJ with its MTL, textures and georeference files">Choose model folder…</button>
+        <button id="add-pick">Choose files…</button></div>
+        <div id="add-files" class="small"></div>
+        <label class="small">Trench folder
+          <select id="add-trench"></select></label>
+        <div class="row">
+          <label class="small">{Context} it opens <select id="add-open"></select></label>
+          <label class="small">…and closes (optional) <select id="add-close"></select></label>
+        </div>
+        <label class="small">Model folder name (filled in from the {contexts}: 20b27a = closes 20, opens 27)
+          <input id="add-folder" spellcheck="false"></label>
+        <div id="add-error" class="error small"></div>
+        <div class="row">
+          <button id="add-copy" class="primary" disabled>Copy into project</button>
+          <button id="add-link" disabled title="Read the model from its own folder; nothing is copied">Link in place</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pane-sec" data-pane="attrs" hidden>
+      <p class="muted small">The records of a layer as a table. Your own layers (shapes, drawn layers) can be edited here; database layers are read-only. Right-click a layer in Layers → <i>Open attribute table</i>.</p>
+      <label class="block">Layer <select id="at-layer"></select></label>
+      <div class="row"><input type="search" id="at-filter" placeholder="Filter records…" style="flex:1"><button class="small-btn" id="at-csv" title="Save the table as a CSV file">Export CSV</button></div>
+      <div id="at-info" class="muted small"></div>
+      <div id="at-types" class="row small" hidden><input id="at-newname" placeholder="new field name" style="flex:1"> <select id="at-newtype"><option value="text">Text (string)</option><option value="integer">Whole number (integer)</option><option value="number">Decimal number (float)</option><option value="boolean">Yes / No</option><option value="date">Date (YYYY-MM-DD)</option></select> <button class="small-btn" id="at-addfield">Add field</button></div>
+      <div id="at-msg" class="error small"></div>
+      <div id="at-table"></div>
+    </div>
+    <div class="pane-sec" data-pane="bookmarks" hidden>
+      <div id="bookmark-list"></div>
+      <div class="muted small">Click to go, double-click to rename.</div>
+    </div>
+
+    <div class="pane-sec" data-pane="settings" hidden>
+      <details id="scope-box" class="scope-box" open>
+        <summary><b>Show only</b> <span id="scope-sum" class="muted small">everything</span></summary>
+        <div class="muted small">Work on part of the excavation: tick the projects, areas or trenches you want. Everything else is left out
+          of this computer's view: its models are not loaded or listed, its {finds}, {units} and polygons are not drawn. Nothing is deleted.</div>
+        <div class="row small scope-match"><input id="scope-text" placeholder="{ex.scope}"> <button type="button" id="scope-add" class="small-btn" title="Show every project, area or trench whose name contains this">Add names containing</button></div>
+        <div id="scope-chips" class="scope-chips"></div>
+        <div class="row small"><input id="scope-find" type="search" placeholder="Find a project, area or trench in this list…" style="flex:1;min-width:0">
+          <button type="button" id="scope-only-found" class="small-btn" title="Show only the trenches that match what is typed in the find box">Show only these</button>
+          <button type="button" id="scope-fold" class="small-btn" title="Close or open every project and area in this list">Fold / unfold all</button></div>
+        <div id="scope-tree" class="scope-tree small"></div>
+        <div class="row small"><button type="button" id="scope-all" class="small-btn">Show everything</button> <span id="scope-note" class="muted"></span></div>
+      </details>
+      <label class="small" title="The name shown in the title bar, the layer tree, exports and the start screen. The folder on your disk keeps its own name.">Project name <input id="set-name" type="text" style="width:16em" placeholder="Project name"></label>
+      <div class="muted small" id="set-name-note"></div>
+      <label class="small">Project coordinate system <select id="set-crs" class="crs-select"></select></label>
+      <label class="small" id="set-crs-other-row" hidden>EPSG code <input id="set-crs-other" type="number" min="1024" max="99999" style="width:7em"> <button type="button" id="set-crs-apply" class="small-btn">Use</button></label>
+      <div id="set-crs-note" class="muted small"></div>
+      <div class="small muted" id="origin-info">Site origin: not set</div>
+      <label class="small" title="Where Save part and the cropped / aligned OBJ files are written. In the model's own folder they go into a NaucrateGIS sub-folder there; the original files are never changed.">Save aligned and cropped models
+        <select id="set-savein"><option value="project">in the project folder</option><option value="linked">in the model's own folder (NaucrateGIS sub-folder)</option></select>
+      </label>
+      <label class="small block" title="For a slower computer: textures 1024, models in memory about 1000 MB, hidden-model budget 500 MB, largest model in full 2 million triangles, and no extra-fine pixel grid. Kept on THIS computer only; the project and your colleagues keep their own values."><input type="checkbox" id="set-light"> Light mode for this computer
+        <span class="muted">(smaller textures and less memory; models already open are read again. Not saved in the project.)</span></label>
+      <div id="tabprefs" class="tabprefs"></div>
+      <label class="small">Max texture size
+        <select id="set-texsize">
+          <option>512</option><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option><option>16384</option>
+        </select>
+      </label>
+      <label class="small" title="The browser tab crashes (Aw, Snap!) when too many large models are open at once. Above this size no more models are loaded until you switch others off. Lower it on a computer with little memory; raise it, or type 0 for no limit, on a strong one.">Models in memory, all shown together (MB; 0 = no limit)
+        <input id="set-visiblemb" type="number" value="2000" min="0" step="250">
+      </label>
+      <label class="small block" title="Each computer works out its own limit from the memory the browser reports (8000 MB when it reports 8 GB or more, 4000 MB for 4 GB, else 2000 MB). The browser never reports more than 8 GB, so on a computer with much more memory untick this and give a higher number, or 0."><input type="checkbox" id="set-visibleauto" checked> automatic for this computer</label>
+      <label class="small">GPU memory budget for hidden models (MB)
+        <input id="set-budget" type="number" value="1500" min="0" step="250">
+      </label>
+      <label class="small">Largest model shown in full (million triangles; 0 = no limit)
+        <input id="set-maxtris" type="number" value="6" min="0" step="0.5">
+      </label>
+      <div class="muted small">A model with more triangles than this loads as a simplified preview (the file is not changed); <b>Load full detail</b> in the model's info shows every triangle.</div>
+      <label class="small" title="Points, lines and polygons stored without a height (Z) are shown lying on the models. Display only: nothing is written to the layer or the database."><input type="checkbox" id="set-drape" checked> Drape flat (2D) layers over the models</label>
+      <label class="small" title="Where no model covers a spot, a shown DEM is used. A model always wins over the DEM, because an excavated surface can lie below an older DEM."><input type="checkbox" id="set-drape-dem" checked> … and over a shown DEM where there is no model</label>
+      <label class="small" title="After a model has been read once, its ready-to-draw form is kept inside this browser, so opening it again takes seconds instead of minutes. Nothing is lost: it is the same vertices and the same texture. A changed file is read again automatically."><input type="checkbox" id="set-cache" checked> Remember loaded models (model cache)</label>
+      <label class="small">Model cache size limit (MB)
+        <input id="set-cachemb" type="number" value="6000" min="500" step="500">
+      </label>
+      <div class="row small"><span id="cache-info" class="muted">Cache: empty</span> <button type="button" id="cache-clear" class="small-btn">Clear cache</button></div>
+      <label class="small"><input type="checkbox" id="set-shade"> Shade textured models</label>
+      <label class="small">Detail by distance (models far away drawn with fewer triangles; full detail close up)
+        <select id="set-lod"><option value="off">Off: always full detail</option><option value="balanced" selected>Balanced</option><option value="fast">Fast (simplify sooner)</option></select></label>
+      <label class="small" title="The bar in the lower left corner of the 3D view. Its length holds at the point the view looks at; nearer things look larger and farther things smaller."><input type="checkbox" id="set-scale" checked> Show a scale bar in the 3D view</label>
+      <label class="small"><input type="checkbox" id="set-tint"> Tint the selected model blue while its pop-up is open</label>
+      <label class="small">3D background colour (white by default; applies to every project on this computer)
+        <span class="row"><input type="color" id="set-bg" value="#ffffff"> <button type="button" id="set-bg-reset" class="small-btn">Back to white</button></span>
+      </label>
+      <label class="small" title="Chrome and Edge: show the Save as window (choose the folder and the file name) for every exported image, chart, layout, CSV or model. Off: the file goes straight to the Downloads folder."><input type="checkbox" id="set-asksave" checked> Ask where to save exports (a Save as window for images, charts, layouts and tables)</label>
+      <label class="small"><input type="checkbox" id="set-autosave"> Save automatically a few seconds after each change (projects that have been saved once; Ctrl+S always works)</label>
+      <label class="small"><input type="checkbox" id="set-hide-empty"> Trenches without 3D models start switched off (their {finds}, {units} and polygons hidden until ticked in Contents)</label>
+      <details id="words-box" class="scope-box">
+        <summary><b>Your words</b> <span class="muted small">what this project calls a {context}, {aUnit} and {aFind}</span></summary>
+        <div id="set-words-host"></div>
+        <div class="row small"><button type="button" id="set-words-save" class="primary" title="Use these words in the texts of this project: tabs, buttons, pop-ups and help">Use these words</button> <span id="set-words-msg" class="muted small" role="status"></span></div>
+      </details>
+      <details id="slow-box" class="scope-box">
+        <summary><b>Why is it slow?</b></summary>
+        <div id="slow-host"></div>
+      </details>
+      <details id="upd-box" class="scope-box upd-box">
+        <summary><b>Updates</b> <span id="upd-sum" class="muted small"></span></summary>
+        <div class="muted small">Gets the newest Naucrate GIS from GitHub and replaces only the program files that changed.
+          Your settings, saved login and projects are never touched, and anything replaced is first copied to a backup folder.</div>
+        <div class="row small"><button type="button" id="upd-go" class="primary" title="Download the newest version from GitHub and install it">Update Naucrate GIS</button>
+          <a href="#" id="upd-check" class="small" title="Only look: list what would change, install nothing">Just check</a></div>
+        <div id="upd-msg" class="small muted" role="status"></div>
+        <details id="upd-token-box" class="small">
+          <summary>GitHub access (needed while the repository is private)</summary>
+          <div class="muted">A read-only key for this one repository. On GitHub: your picture, Settings, Developer settings, Fine-grained tokens,
+            Generate new token, choose the <b>web3dgis</b> repository, Permissions, <b>Contents: Read-only</b>. Paste it here once.
+            It is kept in <code>update.local.json</code> in the program folder (never uploaded) and not shown again.</div>
+          <div class="row"><input id="upd-token" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" style="flex:1;min-width:0">
+            <button type="button" id="upd-token-save" class="small-btn">Save</button>
+            <button type="button" id="upd-token-clear" class="small-btn" hidden>Remove</button></div>
+        </details>
+      </details>
+      <details id="kit-box" class="scope-box upd-box">
+        <summary><b>Share my set-up</b> <span class="muted small">(for colleagues who use the same database)</span></summary>
+        <div class="muted small">A set-up kit is one file with this installation's set-up: database address, layers, {bulk} sources, your description of the tables, colours, wording and the logos, and (ticked below) your project with all its settings and changes.
+          A colleague installs the program as usual, then installs your kit and only re-links the 3D models. Passwords, your database user name and saved logins are never in it; the update access token only if you tick it.</div>
+        <div class="small"><b>Make a kit</b></div>
+        <div class="row small"><input id="kit-note" type="text" placeholder="Note for your colleagues (optional)" maxlength="300" style="flex:1;min-width:0">
+          <button type="button" id="kit-make" class="primary">Make set-up kit</button></div>
+        <label class="small block"><input type="checkbox" id="kit-proj"> Include my project: settings and changes
+          <span class="muted">(offsets and alignments, models moved between trenches, {context} links, crops, symbology, saved views, notes… as they are now, unsaved changes too)</span></label>
+        <label class="small block"><input type="checkbox" id="kit-token"> Include the update access token
+          <span class="muted">(the read-only GitHub key, so colleagues can use Updates while the repository is private. Anyone who gets the file can read the repository: share it only with the team, and untick once the repository is public.)</span></label>
+        <div id="kit-proj-note" class="muted small">Open a project to include it. The 3D models themselves are never packed: your colleague re-links them from their own copy.</div>
+        <div class="small" style="margin-top:8px"><b>Install a kit</b></div>
+        <div class="row small"><button type="button" id="kit-pick" class="small-btn">Choose a set-up kit…</button>
+          <input id="kit-file" type="file" accept=".zip" hidden></div>
+        <div id="kit-info" class="small"></div>
+        <div id="kit-opts" class="small" hidden>
+          <label class="block"><input type="checkbox" id="kit-do-cfg" checked> Install the shared set-up (database, layers, {bulks}, colours, logos)</label>
+          <label class="block" id="kit-do-proj-row" hidden><input type="checkbox" id="kit-do-proj" checked> Also set up the project (settings and changes) in an empty folder I choose</label>
+        </div>
+        <div class="row small"><button type="button" id="kit-apply" class="primary" hidden>Install this kit</button></div>
+        <progress id="kit-prog" class="kit-prog" max="100" hidden></progress>
+        <div id="kit-msg" class="small muted" role="status"></div>
+      </details>
+    </div>
+  </aside>
+</div>
+<script type="module" src="js/theme.js"></script>
+<script type="module" src="js/main.js"></script>
+<script type="module" src="js/tabprefs.js"></script>
+<script type="module" src="js/helppanel.js"></script>
+</body>
+</html>

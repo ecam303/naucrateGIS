@@ -1,0 +1,99 @@
+/* Naucrate v0.9.15: clean white linocut theme. Loaded AFTER style.css (see index.html), so the base stylesheet stays untouched.
+   Layer, symbology and model colours are not set here: they stay the user's choice. */
+:root {
+  /* v0.9.15 clean white linocut theme: white ground, ink outlines, six printing colours.
+     --accent is the deep brick (legible as text, links, bars); --yellow is the fill for primary actions and selection. */
+  color-scheme: light;
+  --bg: #ffffff; --panel: #ffffff; --line: #e3dccf; --text: #1b1815; --muted: #5a5149; --ink: #1b1815;
+  --accent: #7a4040; --accent-deep: #7a4040; --accent-ink: #1b1815; --accent-bg: #fbefd2; --danger: #b42318; --radius: 6px;
+  --ribbon: #ffffff; --ribbon-line: #1b1815;
+  --yellow: #eecc8c; --peach: #e8b298; --pink: #d3a29d; --mint: #bdd1c5; --sage: #9eabaa; --brick: #a36361; --soft: #fbf8f3;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px;
+  color: var(--text);
+}
+
+/* surfaces that were dark or tinted in the old theme */
+#canvas { background: #fff; }
+.mi-view { background: #fff; }
+.mi-view .gal-empty { color: var(--muted); }
+.gal-hint { background: #fff; color: var(--ink); border: 2px solid var(--ink); }
+#toast { font-weight: 600; color: var(--ink); background: var(--mint); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+#toast.bad { background: #7a4040; color: #fff; }
+#hover-tip { background: #fff; color: var(--ink); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+#hover-tip .muted { color: var(--muted); }
+.mdl.sel, .mdl.msel { background: var(--yellow); box-shadow: inset 3px 0 0 var(--ink); border-radius: 3px; }
+.mdl.sel .name b { color: var(--ink); }
+
+/* =====================================================================================
+   v0.9.15: clean white linocut theme (overrides; layer, symbology and model colours are untouched)
+   White ground everywhere, 1.5-3 px ink outlines, hard offset shadows, flat colour, no textures.
+   ===================================================================================== */
+:root { --tab-off: var(--yellow); --tab-off-hover: #f4dba8; }
+html, body { background: #fff; }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+input[type=range] { accent-color: var(--brick); }
+
+#ribbon { border-bottom: 3px solid var(--ink); }
+#sidebar { border-right: 3px solid var(--ink); }
+#pane { border-left: 3px solid var(--ink); }
+
+.app-icon { height: 38px; width: 38px; border-radius: 5px; }
+.ver { color: var(--muted); }
+
+button { border: 1.5px solid var(--ink); border-radius: var(--radius); background: #fff; font-weight: 600; }
+button:hover:not(:disabled) { background: var(--accent-bg); border-color: var(--ink); }
+button.primary { background: var(--yellow); border-color: var(--ink); color: var(--ink); font-weight: 700; box-shadow: 2px 2px 0 var(--ink); }
+button.primary:hover:not(:disabled) { background: #f4dba8; }
+button.tool.active { background: var(--yellow); border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.gal-tools .small-btn.on, .pn-btns .small-btn.on { background: var(--yellow); color: var(--ink); border-color: var(--ink); }
+.viewtoggle button.on, .mi-kind .small-btn.active { color: var(--ink); }
+select, input[type=search], input:not([type]), input[type=number], input[type=date], input[type=text] {
+  border: 2px solid var(--ink); border-radius: var(--radius); background: var(--soft); }
+input[type=color] { border: 2px solid var(--ink); border-radius: 4px; }
+.small-btn { padding: 2px 8px; }
+
+/* tabs: a peach strip, yellow tabs, the open one white and joined to the white ribbon (the 3 px line lives in the strip's bottom padding so the open tab can cover it) */
+.tabs { gap: 4px; padding: 6px 10px 3px 10px;
+        background: linear-gradient(var(--ink), var(--ink)) left bottom / 100% 3px no-repeat, var(--peach); }
+.tab { border: 1.5px solid var(--ink); border-bottom: none; border-radius: 8px 8px 0 0; background: var(--tab-off); color: var(--ink); font-weight: 600; }
+.tab:hover:not(.active) { background: var(--tab-off-hover); color: var(--ink); }
+.tab.active, .ar-subtab.active { background: #fff; color: var(--ink); box-shadow: none; font-weight: 700; }
+.tab.active { top: 0; margin-bottom: -3px; padding-bottom: 8px; position: relative; z-index: 3; }
+.mi-kind .small-btn.active, .viewtoggle button.on { margin-bottom: -2px; padding-bottom: 7px; }
+.ar-subtab { border: 1.5px solid var(--ink); border-bottom: none; background: var(--tab-off); color: var(--ink); }
+.ar-subtab:hover:not(.active) { background: var(--tab-off-hover); color: var(--ink); border-color: var(--ink); }
+.mi-kind .small-btn, .viewtoggle button { border: 1.5px solid var(--ink); border-bottom: none; background: var(--tab-off); color: var(--ink); }
+.mi-kind .small-btn.active, .viewtoggle button.on { background: #fff; box-shadow: none; border-color: var(--ink); }
+.mi-kind, .viewtoggle { border-bottom: 2px solid var(--ink); }
+.ribbon-body { background: #fff; border-top: none; }
+.rgroup { border-right: 2px solid var(--ink); }
+.rlabel { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+/* panel headings: mint for Contents, pink for the tool pane */
+#sidebar .panel > h2:first-child { font-size: 15px; font-weight: 700; background: var(--mint);
+  margin: -10px -14px 10px; padding: 9px 14px; border-bottom: 2px solid var(--ink); }
+.pane-head { background: var(--pink); margin: 0 -14px 10px; padding: 10px 14px; border-bottom: 3px solid var(--ink); }
+.pane-head h2 { font-size: 16px; font-weight: 700; }
+.pane-head .close { border: none; background: none; box-shadow: none; }
+.panel { border-bottom: 1px solid var(--line); }
+
+.trench { border: 2px solid var(--ink); }
+.trench > .grp-head { background: var(--mint); font-weight: 600; }
+.grp { border-color: var(--ink); }
+.trench .grp { border-left: 2px solid var(--ink); }
+
+.popup { border: 3px solid var(--ink); border-radius: 8px; box-shadow: 6px 6px 0 var(--ink); background: #fff; }
+.pp-head { border-bottom: 2px solid var(--ink); }
+.pp-head h4 { font-size: 15px; font-weight: 700; }
+.popup td { border-top: 1px solid var(--line); }
+.pp-kind { color: var(--accent); font-weight: 700; }
+.pp-link a, button.link { color: var(--accent); }
+.pill { border: 2px solid var(--ink); background: #fff; color: var(--ink); padding: 0 8px; }
+.pill.ok, .dbbadge.ok { background: var(--mint); color: var(--ink); }
+.dbbadge.ok, .dbbadge.no { border: 2px solid var(--ink); }
+#statusbar { background: #fff; border-top: 2px solid var(--ink); }
+.viewtools button { background: #fff; border: 1.5px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+.mx-menu { border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+.lasso-bar { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+.scalebar { background: #fff; border: 2px solid var(--ink); }
+.progress .bar { background: var(--brick); }

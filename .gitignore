@@ -1,0 +1,58 @@
+# --- Never in the repository -------------------------------------------------
+# Local configuration (database host, user; the password is never stored anywhere)
+config.toml
+# Server / database name typed in the program (never a password)
+connection.local.json
+# Layers added from the list of database tables (this computer's)
+layers.local.json
+# Which backend the app uses (app/js/backend.js): written by the hosted container, or put here by hand
+app/backend.json
+# The hosted copy's settings (deploy/docker-compose.ikaros.yml)
+deploy/.env
+# Saved login, caches, Python leftovers
+login.bin
+__pycache__/
+*.pyc
+.cache/
+# Project files and outputs written while testing
+project.3dgis.json
+alignments.3dgis
+solids/
+*.log
+
+# --- Private until checked / permission given (see docs/DEVELOPMENT.md) ------
+# Partner logos (owned by the Keros Project and its partners); the app works without them
+app/img/keros_logo.png
+app/img/ikaros_logo.png
+app/img/web3dgis.ico
+app/img/favicon.png
+# Test model data (may contain real excavation data). tests/fixtures/keros_demo.sql is made-up data (a mock of the Keros tables) and IS committed.
+app/__testdata*/
+app/__testdata*
+app/__iiif
+sample_data/demo_project/models/
+
+# --- Editors / OS ------------------------------------------------------------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Backups and scratch files (added when the repository was prepared) -------
+*.bak
+*.bak-*
+*.bak*
+config.toml.bak-*
+config.before-*.toml
+app/js/main-1.js
+describe_finds.txt
+asu_check.txt
+
+# Update button: access token, state and backups of replaced files
+update.local.json
+.update-state.json
+.update-backup/
+
+# Offline copy of database answers (made in the program)
+snapshot.local.sqlite*

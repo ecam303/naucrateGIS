@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Naucrate GIS configuration. The installer copies this file to config.toml; edit config.toml, not this file.
+# config.toml stays on your computer and is never part of a saved project, so logins never travel with projects.
+#
+# With no database below, Naucrate GIS works with your 3D models and shapes only. To use your own PostgreSQL / PostGIS
+# database, start the program and choose  Database -> Database connection...  : type the server address, port, database
+# name, user name and password there. (Or write them here; then only the password is typed in the program.)
+# Projects with a database of their own design keep their own, complete config.toml (it is never replaced by an update).
+
+[server]
+host = "127.0.0.1"      # keep 127.0.0.1: only this computer can reach the program
+port = 8765
+max_features = 50000    # safety cap on rows returned per query
+
+[database]
+host = ""               # your server address, for example "db.myproject.org" or "localhost"
+port = 5432
+dbname = ""             # leave empty to work without a database
+user = ""               # ideally a read-only role (tools/create_readonly_role.sql makes one)
+# The password is typed in the program, or read from this environment variable:
+#   Windows (PowerShell):  $env:WEB3DGIS_DB_PASSWORD = "..."
+password_env = "WEB3DGIS_DB_PASSWORD"
+connect_timeout = 10
+# sslmode = "require"    # "disable", "prefer" (the default), "require", "verify-ca" or "verify-full"
+
+# WHICH TABLES THE PROGRAM SHOWS. Three ways, the first two need nothing written here:
+#
+#   1. Your own PostGIS tables, as they are: with no [layers] block below, every table (or view) that has a geometry
+#      column is offered as a layer, with its columns as attributes. Good for looking at existing GIS data.
+#
+#   2. The starter tables, for a NEW excavation database (trenches, contexts, sub-units, finds, bags, samples, photos,
+#      stratigraphic relations). Make them once, as a role that may create tables:
+#          py server.py --create-starter-tables --srid 32635        (the EPSG code of your site grid, in metres)
+#      The program recognises them and adds pop-ups, the Harris matrix, bulk finds and the trench list by itself.
+#      Their layer definitions are in profiles/starter.toml: copy blocks from there to here to change them.
+#
+#   3. Your own layer definitions: one [layers.<name>] block per table or SELECT, as in the example below. Once this
+#      file has a [layers] block, only what it lists can be reached. The program looks for these layer names:
+#      contexts (joined to the 3D models), asus (the excavated parts of a context: sub-units, spits, sampling units),
+#      artefacts (single finds), context_polygons, trenches. Test your changes with:  py server.py --check
+#
+# Every session is opened read-only whichever way is used.
+#
+#   id    = key column of the table (for a layer joined to 3D models it must equal the OBJ file name without .obj)
+#   geom  = geometry column; leave out for attribute-only tables
+#
+# [layers.contexts]
+# label = "Contexts"
+# schema = "public"
+# table = "contexts"
+# id = "context_id"
+# geom = "geom"
+
+# -----------------------------------------------------------------------------
+# [profile]: the name, logos and words of YOUR installation. All optional; without it the program is the plain version.
+# -----------------------------------------------------------------------------
+# [profile]
+# name = "Tell Example"
+# subtitle = "3D GIS of the Tell Example excavation"      # shown next to "Naucrate GIS"
+# database_name = "the site database"                      # texts say "review and apply in the site database"
+# default_crs = 32635                                      # EPSG code a new project starts in
+# crs_choices = [[32635, "WGS 84 / UTM zone 35N"], [32636, "WGS 84 / UTM zone 36N"]]
+# favicon = "img/my_icon.png"                              # files go in app/img/ (an update never touches files it does not know)
+# logos = [{ src = "img/my_logo.png", href = "https://example.org", title = "Tell Example Project" }]
+# [profile.terms]
+# unit = "spit"                                            # what you call the excavated part of a context (default: sub-unit)
+# units = "spits"
+# context = "layer"                                        # what you call a context (default: context)
+# contexts = "layers"
+# find = "artefact"                                        # what you call a find (default: find)
+# finds = "artefacts"
+# bag = "lot"                                              # a bag of finds collected together (default: bag)
+# bags = "lots"
+# bulk = "mass find"                                       # a find collected in a bag, not recorded singly (default: bulk find)
+# bulks = "mass finds"
+# These are the words of the installation. A project can choose its own in the program (New project, or
+# Project -> Settings -> Your words): they are kept in the project file and go over what is written here.
+# In a layer's label or pop-up title, {word:Contexts} {word:context} {word:Find} {word:Units} ... write the word in use.
