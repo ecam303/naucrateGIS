@@ -20,6 +20,12 @@
 
 import { fromBlob } from '../vendor/geotiff.js';
 
+/** A raster with no position is shown at this size until it is put in its place: 1 cm for each pixel, so a scanned
+ *  plan of a thousand pixels is ten metres across, the size of a trench and not of an island. The number means nothing
+ *  else: georeferencing replaces it. */
+export const UNPLACED_M_PER_PX = 0.01;
+const unplacedNote = (name) => `${name} has no position (no GeoTIFF tags and no world file). It is shown where you were looking, at 1 cm for each pixel, so that you can see it: put it in its place with Re-place layer → Warp to control points.`;
+
 /** Read a world file: 6 lines A D B E C F. x = A*col + B*row + C, y = D*col + E*row + F, with
  *  C, F the centre of the top-left pixel. Returns { A, D, B, E, C, F }. */
 export function parseWorldFile(text) {
@@ -61,7 +67,10 @@ export async function readRaster(file, world = null, maxDim = 1024) {
       if (wf.B || wf.D) notes.push('The world file has a rotation: drawn without it.');
       if (!bbox) bbox = bboxFromWorld(wf, W, H);
     }
-    if (!bbox) throw new Error(`${file.name} has no position: it is not a GeoTIFF and has no world file (.tfw) next to it`);
+    // No position at all (a scanned plan, a photograph): it is read all the same, so that it can be seen and put in
+    // its place by hand. Its box is a placeholder in metres from (0, 0) at UNPLACED_M_PER_PX; the caller moves it to
+    // where the user is looking (out.unplaced tells it to, and that nothing about its position is known).
+    if (!bbox) { bbox = [0, 0, W * UNPLACED_M_PER_PX, H * UNPLACED_M_PER_PX]; out.unplaced = true; notes.push(unplacedNote(file.name)); }
     if (img.fileDirectory?.ModelTransformation) notes.push('The GeoTIFF is rotated (ModelTransformation): drawn without the rotation.');
     const keys = img.getGeoKeys?.() || {};
     out.epsg = keys.ProjectedCSTypeGeoKey || keys.GeographicTypeGeoKey || null;
@@ -114,16 +123,16 @@ export async function readRaster(file, world = null, maxDim = 1024) {
     return out;
   }
 
-  // JPG / PNG / WebP: needs a world file for its position
-  if (!world) throw new Error(`${file.name} needs its world file (e.g. ${file.name.replace(/\.[^.]+$/, '')}.jgw / .pgw / .wld) chosen with it`);
-  const wf = parseWorldFile(await world.text());
-  if (wf.B || wf.D) notes.push('The world file has a rotation: drawn without it.');
+  // JPG / PNG / WebP: its position comes from a world file. Without one it is read all the same (see `unplaced` above).
+  const wf = world ? parseWorldFile(await world.text()) : null;
+  if (wf && (wf.B || wf.D)) notes.push('The world file has a rotation: drawn without it.');
+  if (!wf) { out.unplaced = true; notes.push(unplacedNote(file.name)); }
   const bmp = await createImageBitmap(file);
   const W = bmp.width, H = bmp.height, [w, h] = fit(W, H);
   const c = new OffscreenCanvas(w, h), x = c.getContext('2d');
   x.drawImage(bmp, 0, 0, w, h); bmp.close?.();
   if (w < W) notes.push(`Read at ${w} × ${h} px (the file is ${W} × ${H}).`);
-  return Object.assign(out, { kind: 'image', width: w, height: h, srcWidth: W, srcHeight: H, bbox: bboxFromWorld(wf, W, H),
+  return Object.assign(out, { kind: 'image', width: w, height: h, srcWidth: W, srcHeight: H, bbox: wf ? bboxFromWorld(wf, W, H) : [0, 0, W * UNPLACED_M_PER_PX, H * UNPLACED_M_PER_PX],
                               rgba: x.getImageData(0, 0, w, h).data });
 }
 

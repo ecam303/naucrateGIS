@@ -56,3 +56,5 @@ update.local.json
 
 # Offline copy of database answers (made in the program)
 snapshot.local.sqlite*
+tools/.epsg_reference.json
+tests/fixtures/access/local/

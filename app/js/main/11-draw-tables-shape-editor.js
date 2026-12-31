@@ -1409,7 +1409,7 @@ function wireRasterItem(el, r, list) {
   };
   el.querySelector('[data-tif]').onclick = () => {
     const d = rasterRT.get(r.id)?.data; if (!d) return toast('This raster is not loaded yet', 'bad');
-    const bytes = writeGeoTiff(d, d.epsg || project.crs || 32635);
+    const bytes = writeGeoTiff(d, d.epsg || projCrs());
     downloadBytes(`${(r.name || 'raster').replace(/\.(tif|tiff)$/i, '').replace(/[^\w.-]+/g, '_')}.tif`, new Uint8Array(bytes), 'image/tiff');
   };
   el.querySelector('[data-del]').onclick = () => removeRaster(r);

@@ -10,6 +10,7 @@
 //
 // A link is kept in project.links:
 //   { id, tableId, kind, map: { role: column name }, parent: null | { tableId, cols: [column names of THIS table], key: [parent's columns] } }
+//   A link may also carry opts: choices that belong to its kind (photo: { fullPath: true | false }, see photoreg.js).
 // Several links may use the same kind (their rows are merged) and the same table may be linked as two kinds.
 //
 // Method notes
@@ -41,6 +42,17 @@ export const KINDS = {
   ] },
   other: { label: 'Another table (results, notes) that belongs to a table', roles: [
     { id: 'name', label: 'Name / number', names: ['sample', 'samplename', 'sampleno', 'find', 'findno', 'id', 'identifier', 'name', 'number', 'no', 'code'] },
+  ] },
+  photo: { label: 'Photos (a register of picture files)', roles: [
+    { id: 'file', label: 'Picture file (its name, or its whole path)', req: true, names: ['file', 'filename', 'filepath', 'path', 'fullpath', 'photo', 'photofile', 'photoname', 'image', 'imagefile', 'imagename', 'imagepath', 'img', 'picture', 'link', 'url', 'location'] },
+    { id: 'folder', label: 'Folder (when the file column holds only the name)', names: ['folder', 'directory', 'dir', 'location', 'folderpath', 'subfolder'] },
+    { id: 'trench', label: 'Trench', names: ['trench', 'trenchcode', 'area'] },
+    { id: 'context', get label() { return T.Context; }, names: ['context', 'contextno', 'contextnumber', 'contexts', 'ctx', 'unit', 'unitno', 'locus', 'layer', 'su'] },
+    { id: 'find', get label() { return `${T.Find} number`; }, names: ['find', 'findno', 'findnumber', 'sf', 'sfno', 'smallfind', 'specialfind', 'specialfindnumber', 'object', 'objectno', 'artefact', 'artifact'] },
+    { id: 'caption', label: 'Caption', names: ['caption', 'description', 'desc', 'subject', 'title', 'notes', 'note', 'comment'] },
+    { id: 'date', label: 'Date taken', names: ['date', 'taken', 'datetaken', 'photodate'] },
+    { id: 'by', label: 'Taken by', names: ['by', 'photographer', 'takenby', 'author', 'initials'] },
+    { id: 'facing', label: 'Facing / view from', names: ['facing', 'direction', 'view', 'viewfrom', 'lookingto', 'looking', 'orientation'] },
   ] },
   find: { get label() { return `${T.Finds} counted by ${T.context} (pottery, bone, stone ...)`; }, roles: [
     { id: 'name', get label() { return `${T.Find} / ${T.bag} number`; }, names: ['bag', 'bagno', 'bagnumber', 'find', 'findno', 'id', 'identifier', 'number', 'no'] },
@@ -242,11 +254,40 @@ export function overview(project) {
 }
 
 /** Add or replace the link of one table as one kind. Returns the link. */
-export function setLink(project, { tableId, kind, map, parent = null }) {
+export function setLink(project, { tableId, kind, map, parent = null, opts = null }) {
   project.links ||= [];
   let l = project.links.find(x => x.tableId === tableId && x.kind === kind);
   if (!l) { l = { id: 'l' + Math.random().toString(36).slice(2, 9), tableId, kind, map: {}, parent: null }; project.links.push(l); }
-  l.map = { ...map }; l.parent = parent; return l;
+  l.map = { ...map }; l.parent = parent;
+  if (opts) l.opts = { ...opts }; else delete l.opts;          // choices of one kind (a photo register: does the file column hold the whole path?)
+  return l;
+}
+/**
+ * Pictures that came inside a table (a table of an Access database with Attachment or OLE columns: accessdb.js writes
+ * the pictures into the project folder and gives the table a column of their file names, table.pictures.column).
+ * Such a table is its own photo register, so it is linked as Photos without the user doing it:
+ *   - when it is added: by the names of its columns (a find number, a trench and context), where they can be told;
+ *   - when the user says what the table IS (links it as objects, finds or samples): by the columns chosen there, which
+ *     is surer than any guess. The find number is the role "name" of those kinds.
+ * A photo link the user made or changed by hand (no `auto` mark) is never touched. Returns the link, or null when
+ * nothing says which record a picture belongs to (the table can still be linked as Photos by hand).
+ */
+export function linkTablePictures(project, table, from = null) {
+  const col = table?.pictures?.column;
+  if (!col || !table.columns.some((c) => c.name === col)) return null;
+  const mine = (project.links || []).find((l) => l.tableId === table.id && l.kind === 'photo');
+  if (mine && !mine.auto) return null;
+  const guess = guessRoles(table, 'photo'), map = { file: col };
+  if (from && from.kind !== 'photo') {
+    if (from.map?.trench) map.trench = from.map.trench;
+    if (from.map?.context) map.context = from.map.context;
+    if (from.map?.name && (from.kind === 'object' || from.kind === 'find')) map.find = from.map.name;
+  }
+  for (const id of ['trench', 'context', 'find', 'caption', 'date', 'by']) if (!map[id] && guess[id] && guess[id] !== col && !Object.values(map).includes(guess[id])) map[id] = guess[id];
+  if (!map.find && !(map.context)) return null;
+  const l = setLink(project, { tableId: table.id, kind: 'photo', map, opts: { fullPath: false } });
+  l.auto = true;
+  return l;
 }
 export function removeLink(project, id) { project.links = (project.links || []).filter(l => l.id !== id); }
 

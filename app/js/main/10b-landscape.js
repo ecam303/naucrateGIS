@@ -224,7 +224,8 @@ function lsSiteCardHTML(q, f) {
 /** Regional terrain: the tiles around the middle of the view → a DEM in the project's grid → a raster of the project. */
 async function lsAddTerrain() {
   const msg = (t) => { const m = $('ls-t-msg'); if (m) m.textContent = t; };
-  const crs = crsFromEpsg(project.crs || 32635);
+  if (!projCrs()) throw new Error(noCrsSay('Terrain from the web'));
+  const crs = await needCrs(projCrs());
   if (!crs) throw new Error(`The project's coordinate system (EPSG:${project.crs}) is not one the program can convert to longitude and latitude, so the terrain cannot be placed.`);
   const where = $('ls-t-where')?.value || 'view';
   const km = Math.min(400, Math.max(0.5, +$('ls-t-km').value || 5)), half = km * 1000;
@@ -245,7 +246,7 @@ async function lsAddTerrain() {
   const placeText = `${Math.abs(clat).toFixed(3)}° ${clat >= 0 ? 'N' : 'S'}, ${Math.abs(clon).toFixed(3)}° ${clon >= 0 ? 'E' : 'W'}`;
   const wKm = (bbox[2] - bbox[0]) / 1000, hKm = (bbox[3] - bbox[1]) / 1000;
   if (!Number.isFinite(clat) || Math.abs(clat) > 84 || wKm > 2000 || hKm > 2000)
-    throw new Error(`This would be ${Math.round(wKm)} × ${Math.round(hKm)} km centred on ${placeText}, which cannot be right. The layer is probably not in the project's coordinate system (EPSG:${project.crs || 32635}): add it again with its .prj file.`);
+    throw new Error(`This would be ${Math.round(wKm)} × ${Math.round(hKm)} km centred on ${placeText}, which cannot be right. The layer is probably not in the project's coordinate system (EPSG:${projCrs()}): add it again with its .prj file.`);
   $('ls-t-go').disabled = true; msg('Fetching the terrain…');
   // Tiles are kept in the project folder (.terrain/z/x/y.webp), so only tiles that are not already there, or in the
   // browser's store on this computer, are asked of the service.
@@ -260,7 +261,7 @@ async function lsAddTerrain() {
   const tilesText = `${d.tiles} ${d.tiles === 1 ? 'tile' : 'tiles'}: ${d.sources.network} fetched from the service, ${had} already here${had ? ` (${[d.sources.project && `${d.sources.project} in the project folder`, (d.sources.browser + d.sources.memory) && `${d.sources.browser + d.sources.memory} on this computer`].filter(Boolean).join(', ')})` : ''}.`;
   if (d.missing === d.width * d.height) throw new Error('No terrain came back for this place.');
   const name = where === 'view' ? `Regional terrain, ${km} km (Copernicus 30 m)` : `Regional terrain, ${Math.round(wKm)} × ${Math.round(hKm)} km (Copernicus 30 m)`, stem = `terrain_${Date.now().toString(36)}`;
-  Object.assign(d, { name, epsg: project.crs || 32635 });
+  Object.assign(d, { name, epsg: projCrs() });
   const bytes = new Uint8Array(writeGeoTiff(d, d.epsg));
   const r = { id: crypto.randomUUID?.() || String(Date.now() + Math.random()), name, visible: true, opacity: 1, z: null, onDem: null, detail: Math.max(d.width, d.height),
               terrain: { source: LS_TERRAIN.id, name: LS_TERRAIN.name, attribution: LS_TERRAIN.attribution, zSource: LS_TERRAIN.zSource, fetched: new Date().toISOString().slice(0, 10), cell: Math.round(d.cell * 10) / 10, zoom: d.zoom, tiles: d.tiles, tilesFetched: d.sources.network, km, where: whereText, centre: [Math.round(clon * 1e4) / 1e4, Math.round(clat * 1e4) / 1e4] } };

@@ -25,6 +25,35 @@ From nothing to a first project, on Windows. Running it from the source is descr
 | **Open a project or folder…** | you have a folder of 3D models, or a project made before |
 | **Start from a set-up kit…** | a colleague gave you a kit (one zip) with their set-up |
 
+### Coordinate systems
+
+*New project…* asks which coordinate system the project is in. A project works in **metres**, so that distances,
+areas and volumes are true.
+
+| Your site is… | Choose |
+|---|---|
+| in a UTM zone or the Greek Grid | it from the list |
+| in a national grid (Belgian Lambert 72 or 2008, British National Grid, Lambert-93, the Dutch RD, Gauss-Krüger…) | **Another grid: EPSG code or name…** and type the code (`31370`) or words of the name (`lambert 72`) |
+| surveyed from its own peg, or your models were never georeferenced | **No coordinate system (site grid in metres)** |
+| known only by a latitude and longitude | open *Only have a latitude and longitude?*, type them, and the UTM zone is chosen for you ([DMA 1989](references.md#dma-1989)) |
+
+```
+  latitude / longitude ──► UTM zone ──┐
+  national grid (EPSG code or name) ──┼──► the project's grid, in metres ──► measuring, sections, volumes, maps
+  no coordinate system (site grid) ───┘         (web maps and GPS data need one of the first two)
+```
+
+- **No coordinate system** means the numbers are metres on a grid that is not tied to the Earth. Measuring, sections,
+  volumes, the Harris matrix and the scale bar work as always. Web maps, terrain from the web, and data in longitude
+  and latitude need to know where the site is, and say so. A coordinate system can be given later under *Settings*.
+- **A project cannot be in degrees** (longitude and latitude): a degree is not a fixed length. Data in degrees are
+  converted as they come in.
+- **How exact is a national grid?** Data already in the project's grid are used as they are. When something in
+  another system is brought in (a GPS point, a web map), an older national datum is tied to WGS 84 by a published
+  shift that is typically good to 1 to 5 m; the program says when it is coarser than 2 m or not known. It does not
+  use the grid-shift files some countries publish for centimetre work ([proj4js](references.md#proj4js)).
+- A grid in feet cannot be a project's grid, but layers in one can be brought in.
+
 A project **is a folder**. The program writes one small file into it (`project.3dgis.json`) and reads your models
 where they are.
 
@@ -61,7 +90,7 @@ py server.py --create-starter-tables --srid 32635      # the EPSG code of your s
 It needs a login that may create tables, changes nothing that exists, and the tables can then be filled from QGIS or
 any other tool. The made-up site in this guide uses exactly these tables.
 
-**No database at all?** Spreadsheets work too: *Project → Tables…* adds CSV, Excel or DBF files, and *Link your data*
+**No database at all?** Spreadsheets work too: *Project → Tables…* adds CSV, Excel, DBF or Microsoft Access files, and *Link your data*
 ties them to contexts, finds or samples ([Project](project.md#spreadsheets-and-tables)).
 
 ## 5. Look around

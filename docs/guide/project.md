@@ -75,6 +75,9 @@ them in the project folder; **Link in place** reads them from where they are.
 - **GeoTIFF** (also Cloud-Optimised; [OGC GeoTIFF](references.md#ogc-geotiff)), or a **JPG, PNG or TIFF with its world file** (choose both together).
 - A one-band raster of heights is drawn as a surface. A picture is drawn flat at a height you choose, or laid on a DEM.
 - Rasters must already be in the project's coordinate system: they are not reprojected.
+- A picture with **no position at all** (a scanned plan, a photograph: no world file, no GeoTIFF tags) is still added.
+  It is shown where you were looking, at 1 cm for each pixel, and its row says *not placed yet*: press
+  **Georeference…** to put it in its place with control points.
 - Large rasters are read at a reduced size. *Detail* chooses 1024, 2048 or 4096 pixels on the longer side.
 - Right-click a raster → *Properties* shows its size, cell size, heights and a histogram.
 
@@ -85,13 +88,22 @@ them in the project folder; **Link in place** reads them from where they are.
 - **Shapefiles**: select the `.shp` together with its `.dbf`, `.prj` and `.cpg` ([ESRI 1998](references.md#esri-1998)).
 - **GeoPackage**: choose which of its layers to bring in ([OGC GeoPackage](references.md#ogc-geopackage)).
 - **Points from CSV / TXT**: say which columns hold east, north and height.
-- Another coordinate system is projected into the project's (UTM, the Greek Grid, or longitude and latitude;
-  [Karney 2011](references.md#karney-2011)).
+- Another coordinate system is projected into the project's: longitude and latitude, any UTM zone, the Greek Grid
+  ([Karney 2011](references.md#karney-2011)), or any other projected grid of the EPSG register by its code or its
+  `.prj` ([proj4js](references.md#proj4js), [EPSG](references.md#epsg)). A project with no coordinate system takes
+  every file as its numbers stand.
 - Flat shapes are draped on the models. The shapes are saved inside the project, so the files are not needed afterwards.
 
 ### Tables
 
-- *Tables…* adds CSV, Excel, DBF or FileMaker XML files. Tick the key column(s), then join a table to a layer or link
+- *Tables…* adds CSV, Excel, DBF or FileMaker XML files, and **Microsoft Access databases** (`.accdb`, `.mdb`): a box
+  lists the database's tables and saved queries, and you tick what to bring in. The Access file is only read, never
+  changed, and Access does not need to be installed ([mdb-reader](references.md#mdb-reader)). A saved query is run only
+  when it is a plain selection and join; one with totals, calculated columns or a question to answer is listed with
+  the reason, and you export its result from Access instead. **Pictures kept inside the database** (Attachment and
+  OLE Object columns) are brought out into the project folder as picture files and shown in the pop-ups of the finds
+  and contexts they belong to, once you have said what the table is.
+- After that, tick the key column(s), then join a table to a layer or link
   it to contexts, finds or samples (*Linked data*).
 - *Tables → In the database* lists every table and view your login can see. Open one, add a table with shapes as a
   layer, or copy any table into the project.
@@ -151,7 +163,7 @@ from general knowledge of it, not checked point by point against the current tex
 |---|---|
 | *Show only* | work on part of the excavation: tick the projects, areas or trenches you want. The rest is left out of this computer's view; nothing is deleted. |
 | *Project name* | the name in the title bar, the layer list, exports and the start screen. The folder on disk keeps its own name. |
-| *Project coordinate system* | an EPSG code. Everything is drawn in it. |
+| *Project coordinate system* | the grid everything is drawn and measured in: one from the list, **another grid** by EPSG code or name, or **no coordinate system**. See [Coordinate systems](getting-started.md#coordinate-systems). |
 | *Save aligned and cropped models* | in the project folder, or in the model's own folder |
 | *Light mode for this computer* | smaller textures and less memory |
 | *Max texture size* | 512 to 16384 pixels |

@@ -11,7 +11,7 @@
 // A spec: { kind: 'crs', epsg | prjText, name }            (reproject: horizontal)
 //       | { kind: 'affine', m: [a, b, c, d, tx, ty], how, rmse }   x' = a x + b y + tx,  y' = c x + d y + ty
 //       plus  dz (metres added to Z), vdatum (a label for the help text)
-import { crsFromEpsg, crsFromPrj, projectPoint } from './proj.js';
+import { crsFromEpsg, crsFromPrj, projectPoint, cannotConvertInto } from './proj.js';
 
 /** Least-squares transform from control-point pairs [{ from: [x, y], to: [x, y] }].
  *  method: 'shift' (>= 1 pair: the mean difference), 'similarity' (>= 2: rotation + one scale + shift,
@@ -68,8 +68,8 @@ export function makeXform(spec, projectCrs = 32635) {
   if (!spec || (!spec.kind && !dz)) return { fwd: (x, y) => [x, y], inv: (x, y) => [x, y], dz, none: true };
   if (spec.kind === 'crs') {
     const src = spec.epsg ? crsFromEpsg(spec.epsg) : crsFromPrj(spec.prjText), dst = crsFromEpsg(projectCrs);
-    if (!src || src.error) throw new Error(`the coordinate system cannot be used: ${src?.error || 'EPSG:' + spec.epsg + ' is not one the viewer knows (UTM zones, EPSG:2100, or load its .prj)'}`);
-    if (!dst) throw new Error(`the project system EPSG:${projectCrs} is not one the viewer can convert to`);
+    if (!src || src.error) throw new Error(`the coordinate system cannot be used: ${src?.error || 'EPSG:' + spec.epsg + ' is not a projected grid of the EPSG register (or load its .prj)'}`);
+    if (!dst) throw new Error(cannotConvertInto(projectCrs));
     return { fwd: (x, y) => projectPoint(src, dst, x, y), inv: (x, y) => projectPoint(dst, src, x, y), dz };
   }
   if (spec.kind === 'affine') {

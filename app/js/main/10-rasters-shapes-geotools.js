@@ -127,15 +127,15 @@ async function rasterFiles(r, ask = false) {
  * of km from the site. A raster with no CRS tag whose extent fits longitude / latitude is
  * taken as WGS 84 longitude / latitude.
  */
-async function readRasterInProject(file, world, detail, xform = null) {
-  const d = await readRasterReprojected(file, world, detail);
+async function readRasterInProject(file, world, detail, xform = null, at = null) {
+  const d = await readRasterReprojected(file, world, detail, at);
   if (xform) applyRasterXform(d, xform);
   return d;
 }
 /** Re-place a raster read into the project grid: shift / scale just move its outline; turning, warping and a
  *  change of coordinate system resample it (nearest cell, so heights are never blended with no-data). */
 function applyRasterXform(d, spec) {
-  const xf = makeXform(spec, project.crs || 32635);
+  const xf = makeXform(spec, projCrs());
   d.bbox0 = [...d.bbox];
   const m = spec.kind === 'affine' ? spec.m : null;
   if (spec.kind) {
@@ -150,15 +150,27 @@ function applyRasterXform(d, spec) {
   if (xf.dz && d.kind === 'dem') for (let i = 0; i < d.values.length; i++) d.values[i] += xf.dz;
   d.notes.push(`Re-placed: ${describeXform(spec)}.`);
 }
-async function readRasterReprojected(file, world, detail) {
+async function readRasterReprojected(file, world, detail, at = null) {
   const d = await readRaster(file, world, detail);
-  const crs = project.crs || 32635, dst = crsFromEpsg(crs);
+  if (d.unplaced) {
+    // A raster with no position (a scanned plan, a photograph). It is put where the user is looking, so it can be seen,
+    // zoomed to and then georeferenced (Re-place layer → Warp to control points). `at` is where it was put when it was
+    // first added: the project keeps that (r.unplacedAt), so it comes back to the same spot and a warp made from points
+    // clicked on it stays true. Nothing is reprojected: its numbers are a placeholder, not coordinates.
+    const w = d.bbox[2] - d.bbox[0], h = d.bbox[3] - d.bbox[1], o = manager.origin;
+    const c = at ? [at[0] + w / 2, at[1] + h / 2] : o ? [o[0] + controls.target.x, o[1] + controls.target.y] : [0, 0];
+    d.bbox = [c[0] - w / 2, c[1] - h / 2, c[0] + w / 2, c[1] + h / 2];
+    d.unplacedAt = [d.bbox[0], d.bbox[1]];
+    return d;
+  }
+  const crs = projCrs(), dst = await needCrs(crs);
   const [x0, y0, x1, y1] = d.bbox;
   const looksGeographic = Math.abs(x0) <= 180 && Math.abs(x1) <= 180 && Math.abs(y0) <= 90 && Math.abs(y1) <= 90;
   const geographic = d.epsg === 4326 || (!d.epsg && looksGeographic);
-  const src = !geographic && d.epsg && d.epsg !== crs ? crsFromEpsg(d.epsg) : null;
+  const src = !geographic && d.epsg && d.epsg !== crs && crs ? await needCrs(d.epsg) : null;
   if (!dst || (!geographic && !src)) {
-    if (d.epsg && d.epsg !== crs && !geographic) d.notes.push(`The file says EPSG:${d.epsg}, which the viewer cannot reproject; the project is EPSG:${crs}. It is drawn with its coordinates as they are.`);
+    if (!crs) { if (geographic) d.notes.push(noCrsSay('A raster in longitude and latitude') + ' It is drawn with its numbers as they are, which will not fit a site grid in metres.'); }   // no coordinate system: every raster is taken as written
+    else if (d.epsg && d.epsg !== crs && !geographic) d.notes.push(`The file says EPSG:${d.epsg}, which the viewer cannot reproject; the project is EPSG:${crs}. It is drawn with its coordinates as they are.`);
     return d;
   }
   if (geographic) {
@@ -184,7 +196,7 @@ async function loadRaster(r, ask = false) {
       rt.loading = false; if (currentPane === 'rasters') renderRasterPane(); else renderTree(); return;
     }
     const { file, world } = await rasterFiles(r, ask);
-    rt.data = await readRasterInProject(file, world, r.detail || 1024, r.xform);
+    rt.data = await readRasterInProject(file, world, r.detail || 1024, r.xform, r.unplacedAt || null);
     r.kind = rt.data.kind;
     if (r.terrain?.attribution) rt.data.notes = [...(rt.data.notes || []), r.terrain.attribution];      // regional terrain from tiles: its source stays with it
     buildRaster(r);
@@ -256,6 +268,7 @@ async function addRasterEntry(r, file, world) {
   try {
     rt.data = await readRasterInProject(file, world, r.detail);
     r.kind = rt.data.kind;
+    if (rt.data.unplaced) { r.unplaced = true; r.unplacedAt = rt.data.unplacedAt; }      // no position: kept where it was first shown, until it is georeferenced
     if (r.kind === 'image' && r.z === null) {
       // a picture starts just under the lowest loaded model (or on the site origin)
       const box = manager.visibleBox?.([...manager.models.keys()]);
@@ -340,7 +353,7 @@ $('sh-csv-file').onchange = async (e) => {
     $('sh-csv-x').innerHTML = $('sh-csv-y').innerHTML = opts(false); $('sh-csv-z').innerHTML = $('sh-csv-l').innerHTML = opts(true);
     const g = parsed.guess;
     $('sh-csv-x').value = Math.max(g.x, 0); $('sh-csv-y').value = g.y >= 0 ? g.y : Math.min(1, parsed.header.length - 1);
-    $('sh-csv-z').value = g.z; $('sh-csv-l').value = g.label; $('sh-csv-crs').value = '0';
+    $('sh-csv-z').value = g.z; $('sh-csv-l').value = g.label; $('sh-csv-crs').value = '0'; $('sh-csv-epsg').hidden = true; $('sh-csv-epsg').value = '';
     $('sh-csv-title').textContent = `${f.name}: ${parsed.rows.length} row${parsed.rows.length === 1 ? '' : 's'}, ${parsed.header.length} columns${parsed.hasHeader ? '' : ' (no header line)'}`;
     shapeMsg(''); renderCsvPreview();
     $('sh-csv').hidden = false;
@@ -354,13 +367,18 @@ function renderCsvPreview() {
     rows.map(r => `<tr>${p.header.map((_, i) => `<td>${esc(r[i] ?? '')}</td>`).join('')}</tr>`).join('') + '</table>';
 }
 for (const id of ['sh-csv-x', 'sh-csv-y', 'sh-csv-z']) $(id).onchange = renderCsvPreview;
+$('sh-csv-crs').onchange = () => { const o = $('sh-csv-crs').value === 'other'; $('sh-csv-epsg').hidden = !o; if (o) $('sh-csv-epsg').focus(); };
 $('sh-csv-cancel').onclick = () => { csvOpen = null; $('sh-csv').hidden = true; };
 $('sh-csv-go').onclick = async () => {
   if (!csvOpen) return;
   const cols = { x: +$('sh-csv-x').value, y: +$('sh-csv-y').value, z: +$('sh-csv-z').value, label: +$('sh-csv-l').value };
   if (cols.x === cols.y) { shapeMsg('X and Y must be different columns.', true); return; }
   try {
-    const r = pointsFromRows(csvOpen.parsed, cols, +$('sh-csv-crs').value, project.crs || 32635);
+    const from = $('sh-csv-crs').value === 'other' ? Math.round(+$('sh-csv-epsg').value) || 0 : +$('sh-csv-crs').value;
+    if ($('sh-csv-crs').value === 'other' && !from) { shapeMsg('Type the EPSG code of the coordinates in the file.', true); return; }
+    if (from && !projCrs()) { shapeMsg(noCrsSay('Converting coordinates from another system'), true); return; }
+    if (from && from !== 4326 && !(await needCrs(from))) { shapeMsg(`EPSG:${from} is not a projected grid of the EPSG register.`, true); return; }
+    const r = pointsFromRows(csvOpen.parsed, cols, from, projCrs());
     const msgText = await addShapeLayer(csvOpen.name.replace(/\.[^.]+$/, ''), r, csvOpen.name);
     const q = project.queries[project.queries.length - 1];
     if (r.labelField) q.labelField = r.labelField;           // shown on hover (and available for labels)
@@ -503,8 +521,9 @@ $('sh-gpkg-go').onclick = async () => {
     if (how === 'epsg') { const e = +$('sh-gpkg-epsg').value; if (!e) throw new Error('type the EPSG code'); override = { epsg: e }; }
     if (how === 'prj') { const f = $('sh-gpkg-prj').files?.[0]; if (!f) throw new Error('choose the .prj file'); override = { prjText: await f.text(), name: f.name }; }
   } catch (e) { shapeMsg(e.message, true); $('sh-gpkg-go').disabled = false; return; }
+  if (override || picked.some((l) => l.epsg && l.epsg !== 4326 && !isBuiltInCrs(l.epsg))) await crsBook();     // a layer in a national grid: its table is read first
   for (const l of picked) {
-    try { done.push(await addShapeLayer(l.title, readGeoPackageLayer(gpkgOpen.db, l, project.crs || 32635, override), gpkgOpen.name)); }
+    try { done.push(await addShapeLayer(l.title, readGeoPackageLayer(gpkgOpen.db, l, projCrs(), override), gpkgOpen.name)); }
     catch (e) { problems.push(`${l.title}: ${e.message}`); }
   }
   gpkgOpen.db.close(); gpkgOpen = null; renderGpkgChoice();
@@ -535,7 +554,7 @@ async function addShapefiles(files, opts = {}) {
   for (const set of sets.values()) {
     if (!set.shp) { problems.push(`${set.stem}: the .shp file is missing (choose the .shp, .dbf and .prj together).`); continue; }
     try {
-      const r = await readShapefile({ shp: set.shp, dbf: set.dbf, prj: set.prj, cpg: set.cpg }, project.crs || 32635);
+      const r = await readShapefile({ shp: set.shp, dbf: set.dbf, prj: set.prj, cpg: set.cpg }, projCrs());
       done.push(await addShapeLayer(set.stem, r, set.shp.name));
     } catch (err) { problems.push(`${set.stem}: ${err.message}`); }
   }
@@ -557,6 +576,16 @@ $('rs-add').onclick = async () => {
 };
 $('rs-file').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; await addRasterFiles(fs.map(f => ({ file: f }))); };
 
+/** Open Re-place layer on this raster, set to Warp to control points: the way to give a raster with no position one. */
+function georeferenceRaster(r) {
+  zoomToRaster(r);
+  openPane('xform'); renderXformPane();
+  const t = xfTargets().find((x) => x.r === r);
+  if (t) $('xf-layer').value = t.id;
+  const warp = document.querySelector('input[name="xf-mode"][value="warp"]');
+  if (warp) warp.checked = true;
+  showXfState(); showXfMode();
+}
 function zoomToRaster(r) {
   const m = rasterRT.get(r.id)?.mesh;
   if (!m) return;
@@ -585,13 +614,16 @@ function rasterRow(r, inTrench = false) {
   row.dataset.raster = r.id;
   const kind = (d?.kind || r.kind) === 'dem' ? 'DEM' : 'picture';
   const where = r.trench ? `Trench ${esc(r.trench)}${r.context ? ` · ${T.context} ${esc(r.context)}` : ''}` : 'not assigned';
-  const state = rt.loading ? ' · reading…' : rt.needsAccess ? ' · needs access (Properties)' : rt.error ? ' · error' : '';
+  const unplaced = !!r.unplaced && !r.xform;            // read without a position and not put in its place yet
+  const state = rt.loading ? ' · reading…' : rt.needsAccess ? ' · needs access (Properties)' : rt.error ? ' · error' : unplaced ? ' · <b class="warn">not placed yet</b>' : '';
   const rinfo = d ? `${d.kind === 'dem' ? `DEM, ${d.min.toFixed(2)}–${d.max.toFixed(2)} m` : 'Picture'} · ${d.width} × ${d.height} px${r.worldName ? ` · world file ${esc(r.worldName)}` : ''}${r.offsetZ ? ` · shifted ${r.offsetZ} m` : ''}` : (rt.loading ? 'Reading…' : 'Not loaded');
   FOLD0.set(r, true);
   row.innerHTML = `${legTwisty(r, true)}<input type="checkbox" ${r.visible !== false ? 'checked' : ''}>
     <span class="name" title="${esc(r.rel || r.name)}"><span class="ricon">▦</span> ${r.context ? `<b>${T.Context} ${esc(r.context)}</b> ` : ''}${esc(r.name)}<br><span class="file">${kind}${inTrench ? '' : ` · ${where}`}${state}</span></span>
     <input type="range" class="mdl-op${(r.opacity ?? 1) < 1 ? ' set' : ''}" min="0.1" max="1" step="0.05" value="${r.opacity ?? 1}" title="Opacity">
+    ${unplaced ? '<button class="small-btn rst-georef" title="This raster has no position. Put it in its place: click points on it and give their real coordinates, or pick them on a 3D model.">Georeference…</button>' : ''}
     <button class="zoom" title="Zoom to this raster">${ZOOM}</button>`;
+  row.querySelector('.rst-georef')?.addEventListener('click', () => georeferenceRaster(r));
   row.querySelector('input[type=checkbox]').onchange = (e) => setRasterVisible(r, e.target.checked);
   { const inf = document.createElement('div'); inf.className = 'legend lg-info rst-info'; inf.innerHTML = `<div class="muted">${rinfo}</div><div class="muted">${esc(r.rel || r.name)}</div>`;
     row.querySelector('.name').appendChild(inf); wireTwisty(row, r, [inf]); }
@@ -629,7 +661,7 @@ function renderXformPane() {
   const keep = $('xf-layer').value, ts = xfTargets();
   $('xf-layer').innerHTML = ts.length ? ts.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('') : '<option value="">(no layers yet)</option>';
   if (ts.some(t => t.id === keep)) $('xf-layer').value = keep;
-  $('xf-projcrs').textContent = `EPSG:${project?.crs || 32635}`;
+  $('xf-projcrs').textContent = crsText();
   $('xf-vproj').textContent = project?.vdatum || 'EGM2008';
   showXfState(); showXfMode();
 }
@@ -690,7 +722,8 @@ async function applyXform() {
     spec = { dz };
   }
   if (dz) spec.dz = dz;
-  try { makeXform(spec, project.crs || 32635); } catch (e) { return msg(e.message, true); }
+  if (spec.kind === 'crs') await crsBook();                 // the layer may be in any grid of the register
+  try { makeXform(spec, projCrs()); } catch (e) { return msg(e.message, true); }
   if (t.q) {
     t.q.xform = spec; markDirty(); logChange('layer re-placed', `${t.q.name}: ${describeXform(spec)}`);
     await runQuery(t.q); renderQueries();

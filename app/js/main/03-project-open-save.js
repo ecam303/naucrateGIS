@@ -76,6 +76,7 @@ $('btn-new').onclick = () => {
   npHandle = null;
   fillCrsSelect($('np-crs'), profile.default_crs || dbSrid, true); npCrsOther();
   $('np-name').value = ''; $('np-msg').textContent = ''; $('np-go').disabled = true;
+  $('np-lat').value = ''; $('np-lon').value = ''; $('np-ll-note').textContent = ''; $('np-ll-box').open = false;
   if (!project) useProjectWords();                                 // a new project starts from the installation's words
   fillWordsForm('np-words'); $('np-words-box').open = false;       // the box starts folded
   npTested = false; $('np-testmsg').textContent = ''; $('np-testmsg').className = 'np-testmsg'; $('np-pass').value = '';
@@ -97,7 +98,21 @@ $('btn-new').onclick = () => {
 };
 let npTested = false;
 /** New project, Coordinate system: "Other EPSG code…" shows a box for the number (any UTM zone, or the grid of the database). */
-function npCrsOther() { const o = $('np-crs').value === 'other'; $('np-crs-other-row').hidden = !o; if (!o) $('np-crs-other').value = ''; }
+function npCrsOther() {
+  const v = $('np-crs').value, o = v === 'other';
+  $('np-crs-other-row').hidden = !o; if (!o) $('np-crs-other').value = '';
+  $('np-crs-note').textContent = v === 'none' ? 'A site grid in metres that is not tied to the Earth: for a site surveyed from its own peg, or models that were never georeferenced. Measuring, sections and volumes work as always. Web maps, terrain from the web and data in longitude and latitude need a coordinate system: one can be given later, under Settings.' : '';
+  if (o) crsSuggest($('np-crs-other'), $('np-crs-note'));
+}
+$('np-crs-other').oninput = () => crsSuggest($('np-crs-other'), $('np-crs-note'));
+/** "Only have a latitude and longitude?": the UTM zone of a place, chosen in the list above. */
+$('np-ll-use').onclick = () => {
+  const num = (id) => parseFloat(String($(id).value).trim().replace(',', '.'));
+  const lat = num('np-lat'), lon = num('np-lon'), code = utmCodeFor(lon, lat);
+  if (!code) { $('np-ll-note').textContent = 'Type the latitude (−90 to 90) and the longitude (−180 to 180) in decimal degrees, for example 36.89 and 25.65. West and south are negative.'; return; }
+  fillCrsSelect($('np-crs'), code, true); npCrsOther();
+  $('np-ll-note').textContent = `Chosen: ${crsFromEpsg(code).name} (EPSG:${code}).${Math.abs(lat) > 84 ? ' So near a pole UTM is a poor fit: ask for a polar grid.' : ''}`;
+};
 $('np-crs').onchange = () => { npCrsOther(); if (!$('np-crs-other-row').hidden) $('np-crs-other').focus(); };
 const npSay = (t, ok) => { const m = $('np-testmsg'); m.textContent = t; m.className = 'np-testmsg ' + (ok ? 'ok' : 'bad'); };
 function npShowConn() { $('np-dbconn').hidden = document.querySelector('input[name=np-db]:checked').value !== 'server'; }
@@ -140,8 +155,8 @@ $('new-form').onsubmit = async (e) => {
   const db = document.querySelector('input[name=np-db]:checked').value;
   // With a project database: the settings have to work before the project is made (an untested box is tested now).
   if (db === 'server' && !npTested && !(await npTest())) { $('np-msg').textContent = 'The database settings do not work yet: correct them, or choose "No database" (it can be connected later).'; return; }
-  const crsNew = Math.round(+($('np-crs').value === 'other' ? $('np-crs-other').value : $('np-crs').value));
-  if (!(crsNew >= 1024 && crsNew <= 998999)) { $('np-msg').textContent = 'Choose the coordinate system: the EPSG code of your site grid in metres (for example 32635 for WGS 84 / UTM zone 35N).'; $('np-crs-other').focus(); return; }
+  const crsNew = await readCrsChoice($('np-crs'), $('np-crs-other'));
+  if (crsNew.error) { $('np-msg').textContent = crsNew.error; if (!$('np-crs-other-row').hidden) $('np-crs-other').focus(); return; }
   $('np-msg').textContent = '';
   // your own words first: a word that cannot be used is said here, before anything is written into the folder
   let npWords; try { npWords = readWordsForm('np-words'); } catch (e) { $('np-words-box').open = true; $('np-msg').textContent = e.message; return; }
@@ -158,9 +173,9 @@ $('new-form').onsubmit = async (e) => {
     project.words = npWords;                     // the words typed in this box; put in use when the project is applied
     project.isNew = true;
     project.database = db;                       // 'server' | 'none'
-    project.crs = crsNew;
+    project.crs = crsNew.code; if (crsNew.noCrs) project.noCrs = true;
     await applyProject(false);
-    logChange('project created', `${name} (${db === 'none' ? 'no database' : 'with the database'}, EPSG:${project.crs})`);
+    logChange('project created', `${name} (${db === 'none' ? 'no database' : 'with the database'}, ${crsText()})`);
     const ok = await save();
     document.title = `${project.name} — Naucrate GIS`;
     toast(ok ? `Project “${name}” created in ${npHandle.name}` : `Project “${name}” created (not saved yet)`);
@@ -279,7 +294,9 @@ async function applyProjectNow(fromSaved, opts = {}) {
   applyAutoMemory();
   if (lightPref()) lightApply();
   settings.noTint = !tintPref(); settings.lodMode = lodPref();
-  settings.crs = project.crs || 32635;             // models with a .prj are projected into this while loading
+  await needCrs(projCrs());             // a grid that is not built in: its table is read before anything is placed in it
+  if ([...(project.queries || []), ...(project.rasters || [])].some((x) => x?.xform?.kind === 'crs')) await crsBook();   // a layer re-placed from another grid
+  settings.crs = projCrs();             // models with a .prj are projected into this while loading (0: no coordinate system)
   syncSettingsUI();
   manager.origin = project.origin;
   manager.overrides = { ...(project.modelKeys || {}) };

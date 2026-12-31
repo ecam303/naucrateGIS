@@ -430,7 +430,7 @@ export function openInTab(id) {
 const linkCtx = () => ({ project: () => D.project(), markDirty: () => D.markDirty(), trenches: () => D.trenches(), contextsOf: (t) => D.contextsOf(t), addTables });
 async function loadDb(force = false) {
   if (dbList && !force) return dbList;
-  try { dbList = await D.api.micromorph(D.project()?.crs || 32635); } catch (e) { dbList = { samples: [], note: e.message }; }
+  try { dbList = await D.api.micromorph(D.project()?.noCrs ? 'none' : (D.project()?.crs || 32635)); /* 'none': no coordinate system, shapes as stored */ } catch (e) { dbList = { samples: [], note: e.message }; }
   const linked = (D.project()?.links || []).some(l => l.kind === 'sample');
   if (linked) {
     try { dbList = { ...dbList, samples: [...(dbList.samples || []), ...recordsOfKind(D.project(), 'sample', await loadContexts(linkCtx()))] }; } catch (e) { dbList.note = ((dbList.note || '') + ' ' + e.message).trim(); }

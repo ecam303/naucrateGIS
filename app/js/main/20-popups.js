@@ -70,7 +70,7 @@ function recordBlockHTML(def, rec, fallbackTitle, where = 'record', opts = {}) {
   return `<div class="pp-block">
     <div class="pp-head">${opts.kind ? `<div class="pp-kind">${esc(opts.kind)}</div>` : ''}<h4>${esc(title)}</h4>${ctxBtn}${objBtn}</div>
     ${rec.__ambiguous ? `<div class="error small">${esc(rec.__ambiguous)}</div>` : ''}
-    ${method}${zNote}${popupExtrasHTML(def?.popup, rec)}${related}
+    ${method}${zNote}${popupExtrasHTML(def?.popup, rec)}${related}${regPhotosBox(def, rec)}
     <h3>${esc(def?.label || 'Attributes')}</h3>${table(rec)}${relatedAfter}${ctxInfo}</div>`;
 }
 
@@ -78,6 +78,7 @@ function recordBlockHTML(def, rec, fallbackTitle, where = 'record', opts = {}) {
 /** modelRec: the clicked model (model pop-ups), whose name supplies lookup parameters
  *  such as the closing context ("43B_61A" -> close = 43) for surface photos. */
 function activateRecordBlock(container, def, rec, modelRec = null) {
+  fillRegPhotos(container);                 // photos kept as files, from the photo register (20a)
   container.querySelectorAll('.pp-ctx').forEach(b => {
     b.onclick = () => openContextPanel(b.dataset.layer, b.dataset.field || null, b.dataset.value);
   });
@@ -181,7 +182,7 @@ function openReprojectDialog(rec, targetPaths = null) {
       ? `For the <b>${targets.length} highlighted models</b> only (${esc(targets.slice(0, 3).map(p => manager.models.get(p).name).join(', '))}${targets.length > 3 ? ', …' : ''}). Nothing else in their folders is changed. The files are not changed: they are read again with these settings.`
       : `For <b>this model only</b>: <b>${esc(rec.name)}</b>. The other models of its folder are not changed. The file is not changed: it is read again with these settings.`}${targets.some(p => manager.models.get(p).fix) ? ' <button id="rp-back" class="small-btn" type="button">Back to the folder\'s settings</button>' : ''}
       ${many ? '' : '<br>To change several, highlight them in the list first (Shift/Ctrl-click) and open this again.'}</div>
-    <div class="small rp-raw">${raw ? `As written in <b>${esc(rec.name)}</b>: X ${fmtNum(Math.round(raw[0][0]))} to ${fmtNum(Math.round(raw[1][0]))} · Y ${fmtNum(Math.round(raw[0][1]))} to ${fmtNum(Math.round(raw[1][1]))} · Z ${fmtNum(Math.round(raw[0][2] * 100) / 100)} to ${fmtNum(Math.round(raw[1][2] * 100) / 100)}` : 'Load the model first to see its coordinates.'}<br>Site origin of the project: E ${fmtNum(o[0])} · N ${fmtNum(o[1])} (project grid EPSG:${project.crs || 32635}).</div>
+    <div class="small rp-raw">${raw ? `As written in <b>${esc(rec.name)}</b>: X ${fmtNum(Math.round(raw[0][0]))} to ${fmtNum(Math.round(raw[1][0]))} · Y ${fmtNum(Math.round(raw[0][1]))} to ${fmtNum(Math.round(raw[1][1]))} · Z ${fmtNum(Math.round(raw[0][2] * 100) / 100)} to ${fmtNum(Math.round(raw[1][2] * 100) / 100)}` : 'Load the model first to see its coordinates.'}<br>Site origin of the project: E ${fmtNum(o[0])} · N ${fmtNum(o[1])} (project grid EPSG:${projCrs()}).</div>
     <label class="block small">The file's coordinates are in <select id="rp-crs">${crsOpts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}<option value="x">another EPSG code…</option></select>
       <input id="rp-crs-x" type="number" placeholder="EPSG" style="width:6em" hidden></label>
     <div class="small rp-prj">Or use your own <b>.prj</b> file for ${many ? 'these models' : 'this model'}: <button id="rp-prj" class="small-btn" type="button">Choose .prj…</button>
@@ -210,7 +211,7 @@ function openReprojectDialog(rec, targetPaths = null) {
   $r('rp-prj-clear').onclick = () => { prj = null; $r('rp-prj-msg').textContent = ''; prjUi(); preview(); };
   $r('rp-prj-file').onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    const text = await f.text(), P = await import('./proj.js'), def = P.crsFromPrj(text);
+    const text = await f.text(), P = await import('./proj.js'), def = await P.crsFromPrjWithBook(text);
     if (def.error) { $r('rp-prj-msg').textContent = `${f.name}: ${def.error}`; return; }
     $r('rp-prj-msg').textContent = ''; prj = { text, name: f.name, def }; prjUi(); preview();
   };
@@ -226,11 +227,12 @@ function openReprojectDialog(rec, targetPaths = null) {
     try {
       const c = code();
       if (prj) {
-        const P = await import('./proj.js'), src = prj.def || P.crsFromPrj(prj.text), dst = P.crsFromEpsg(project.crs || 32635);
+        const P = await import('./proj.js'), src = prj.def || await P.crsFromPrjWithBook(prj.text), dst = await P.needCrs(projCrs());
         if (src.error || !dst) note = ` (${src.error || 'the project grid cannot be projected into'})`; else [X, Y] = P.projectPoint(src, dst, X, Y);
-      } else if (c && c !== (project.crs || 32635)) {
-        const P = await import('./proj.js'), src = P.crsFromEpsg(c), dst = P.crsFromEpsg(project.crs || 32635);
-        if (!src || !dst) note = ` EPSG:${c} is not a system the viewer can project (UTM zones and Greek Grid 2100 are).`;
+      } else if (c && c !== (projCrs())) {
+        const P = await import('./proj.js'), src = await P.needCrs(c), dst = await P.needCrs(projCrs());
+        if (!projCrs()) note = ' The project has no coordinate system, so nothing is projected.';
+        else if (!src || !dst) note = ` EPSG:${c} is not a projected grid of the EPSG register.`;
         else { [X, Y] = P.projectPoint(src, dst, X, Y); }
       }
     } catch (e) { note = ` (${e.message})`; }
@@ -337,8 +339,8 @@ async function showModelPopup(rec, point) {
     ${rec.warning ? `<div class="error">${esc(rec.warning)}</div>` : ''}
     ${rec.textureNote && !String(rec.warning || '').includes('No texture') ? `<div class="muted small">Texture: ${esc(rec.textureNote)}</div>` : ''}
     <div id="pp-record" class="muted">${project.joinLayer ? 'Loading record…' : (tableHtml ? '' : 'No join layer selected.')}</div>
-    ${tableHtml}${modelInfo}`;
-  wireZoom();
+    ${tableHtml}${!project.joinLayer || !dbLayers.length ? regPhotosBox(null, rec) : ''}${modelInfo}`;
+  wireZoom(); fillRegPhotos(body);          // no database: the model's context is known from its name, so its registered photos can be shown
   $('popup').hidden = false;
   $('popup2').hidden = true;
   if (!project.joinLayer || !dbLayers.length) return;

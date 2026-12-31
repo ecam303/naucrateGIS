@@ -124,7 +124,15 @@
     <div class="small" style="margin:8px 0">Folder <button type="button" id="np-folder" class="small-btn">Choose folder…</button>
       <div id="np-folder-name" class="muted">The project file is saved in this folder. It can be empty, or already hold your models.</div></div>
     <label class="small">Coordinate system <select id="np-crs" class="crs-select"></select></label>
-    <label class="small" id="np-crs-other-row" hidden>EPSG code of your site grid (metres) <input id="np-crs-other" type="number" min="1024" max="998999" placeholder="e.g. 32635" style="width:9em"></label>
+    <label class="small" id="np-crs-other-row" hidden>EPSG code or name of your grid (metres) <input id="np-crs-other" type="text" list="crs-found" autocomplete="off" placeholder="e.g. 31370 or Lambert 72" style="width:17em"></label>
+    <div id="np-crs-note" class="muted small"></div>
+    <details class="scope-box" id="np-ll-box"><summary><b>Only have a latitude and longitude?</b> <span class="muted small">find the UTM zone for your site</span></summary>
+      <div class="small row wrap">A project works in metres, not in degrees, so that distances and areas are true. Type one position on your site (WGS 84, decimal degrees) and the UTM zone it falls in is chosen:
+        <label>Latitude <input id="np-lat" type="text" inputmode="decimal" placeholder="36.89" style="width:7em"></label>
+        <label>Longitude <input id="np-lon" type="text" inputmode="decimal" placeholder="25.65" style="width:7em"></label>
+        <button type="button" id="np-ll-use" class="small-btn">Choose the zone</button></div>
+      <div id="np-ll-note" class="muted small"></div></details>
+    <datalist id="crs-found"></datalist>
     <div class="muted small" style="margin:-2px 0 6px">The grid everything is shown and measured in. Models and rasters with a different one (.prj / GeoTIFF tag) are reprojected into it while loading. Choose it now: alignments, cuts and measurements are kept in it.</div>
     <details class="scope-box" id="np-words-box"><summary><b>Your words</b> <span class="muted small">optional: what you call a context, a part of one, and a find on your site</span></summary><div id="np-words-host"></div></details>
     <fieldset class="small np-db"><legend>Database</legend>
@@ -850,7 +858,8 @@
             <label class="small">Label (shown on hover) <select id="sh-csv-l"></select></label>
             <label class="small">Coordinate system <select id="sh-csv-crs"><option value="0">The project's</option><option value="2100">GGRS87 / Greek Grid (EPSG:2100)</option>
               <option value="32634">WGS 84 / UTM 34N</option><option value="32635">WGS 84 / UTM 35N</option><option value="32636">WGS 84 / UTM 36N</option>
-              <option value="4326">Longitude / latitude (WGS 84)</option></select></label>
+              <option value="4326">Longitude / latitude (WGS 84)</option><option value="other">Another grid: EPSG code…</option></select></label>
+              <input id="sh-csv-epsg" type="number" placeholder="e.g. 31370" hidden style="width:8em" title="The EPSG code of the grid the X and Y columns are in">
           </div>
           <div id="sh-csv-preview" class="small"></div>
           <div class="row wrap"><button id="sh-csv-go" class="primary">Import points</button><button id="sh-csv-cancel" class="small-btn">Cancel</button></div>
@@ -1075,7 +1084,7 @@
           <div>The numbers of this layer are in a system other than the project's (<span id="xf-projcrs"></span>), e.g. a local site grid or Greek Grid.</div>
           <label class="block">Their coordinate system
             <select id="xf-crs-how"><option value="epsg">an EPSG code</option><option value="prj">a .prj file</option></select></label>
-          <input id="xf-epsg" type="number" placeholder="e.g. 2100 (Greek Grid) or 32634 (UTM 34N)" style="width:100%">
+          <input id="xf-epsg" type="number" placeholder="e.g. 2100 (Greek Grid), 32634 (UTM 34N) or 31370 (Belgian Lambert 72)" style="width:100%">
           <input id="xf-prj" type="file" accept=".prj,.txt" hidden>
         </div>
         <div id="xf-move" class="xf-box" hidden>
@@ -1454,7 +1463,7 @@
       <label class="small" title="The name shown in the title bar, the layer tree, exports and the start screen. The folder on your disk keeps its own name.">Project name <input id="set-name" type="text" style="width:16em" placeholder="Project name"></label>
       <div class="muted small" id="set-name-note"></div>
       <label class="small">Project coordinate system <select id="set-crs" class="crs-select"></select></label>
-      <label class="small" id="set-crs-other-row" hidden>EPSG code <input id="set-crs-other" type="number" min="1024" max="99999" style="width:7em"> <button type="button" id="set-crs-apply" class="small-btn">Use</button></label>
+      <label class="small" id="set-crs-other-row" hidden>EPSG code or name <input id="set-crs-other" type="text" list="crs-found" autocomplete="off" placeholder="e.g. 31370 or Lambert 72" style="width:15em"> <button type="button" id="set-crs-apply" class="small-btn">Use</button></label>
       <div id="set-crs-note" class="muted small"></div>
       <div class="small muted" id="origin-info">Site origin: not set</div>
       <label class="small" title="Where Save part and the cropped / aligned OBJ files are written. In the model's own folder they go into a NaucrateGIS sub-folder there; the original files are never changed.">Save aligned and cropped models

@@ -6,12 +6,12 @@ Version: see [VERSION](VERSION) · Licence: [GPL-3.0-or-later](LICENSE) · [How 
 Naucrate GIS opens the folder that holds your 3D models (photogrammetry of contexts, trenches, objects), lays your
 excavation records over them, and gives you the tools of a GIS and of an excavation archive in one view: pop-ups,
 symbology, queries, sections, the Harris matrix, volumes, find maps, charts and layouts for print.
-Naucrate offers many different types of analysis and recording tools: cutting sections and profiles through 3D data, excavated volumes from polygons or 3D models, find densities and distributions, clustering and hotspot analysis, viewsheds, architectural phasing and Harris Matrix construction and architecturl reconstructions, micromorphology and thinsection sample notations, and the georeferencing of legacy plans and section drawings. A new landscape module carries allows queries to run from the trench to the region, combining excavation and survey data. Moreover, 3D models can be aligned by point pairs, cropped, divided into contexts and linked to their excavation records.
+Naucrate offers many different types of analysis and recording tools: cutting sections and profiles through 3D data, excavated volumes from polygons or 3D models, find densities and distributions, clustering and hotspot analysis, viewsheds, architectural phasing and Harris Matrix construction and architectural reconstructions, micromorphology and thin-section sample notations, and the georeferencing of legacy plans and section drawings. A new landscape module allows queries to run from the trench to the region, combining excavation and survey data. Moreover, 3D models can be aligned by point pairs, cropped, divided into contexts and linked to their excavation records.
 
 
 - **Nothing is uploaded.** The program runs on your computer (`127.0.0.1`). Your models are read where they are. A cache allows for a limited offline option.
 - **Your files are never changed.** Alignments, cuts and links are kept in a small project file and replayed.
-- **Your database is only read.** Any PostgreSQL / PostGIS database, or none: spreadsheets work too. Access and Filemaker support are coming soon.
+- **Your database is only read.** Any PostgreSQL / PostGIS database, or none: spreadsheets and Microsoft Access databases work too. FileMaker support is coming.
 
 ![The program with a made-up site open](docs/guide/img/overview.png)
 

@@ -121,6 +121,9 @@ details summary { cursor: pointer; font-size: 12px; font-weight: 600; margin: 6p
 .pp-fig { margin: 0; }
 .pp-fig img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 5px; border: 1px solid var(--line); display: block; }
 .pp-fig figcaption { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+.pp-regphotos:empty { display: none; }
+.pp-regnone { aspect-ratio: 4 / 3; border: 1px dashed var(--line); border-radius: 5px; padding: 6px; font-size: 11px; display: flex; flex-direction: column; justify-content: center; text-align: center; overflow-wrap: anywhere; }
+.pp-regphotos img:not([src]) { background: var(--line); }                    /* the grey place of a preview that is still being made */
 .pp-noimg { aspect-ratio: 4 / 3; display: grid; place-items: center; font-size: 11px; color: var(--muted);
             border: 1px dashed var(--line); border-radius: 5px; }
 .pp-list { margin: 0; padding-left: 18px; font-size: 12px; max-height: 160px; overflow: auto; }

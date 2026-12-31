@@ -15,7 +15,7 @@
 // projected when the grid is known to the viewer (UTM, Greek Grid, or longitude / latitude
 // EPSG:4326); otherwise the layer is refused with a message instead of being drawn in the wrong place.
 
-import { crsFromEpsg, crsFromPrj, projectPoint, projectGeographic, gridToGrid } from './proj.js';
+import { crsFromEpsg, crsFromPrj, projectPoint, projectGeographic, gridToGrid, gridWords, usedAsIs } from './proj.js';
 
 let sqlP = null;
 export function loadSql() {
@@ -115,19 +115,19 @@ export function readGeoPackageLayer(db, layer, projectCrs = 32635, crsOverride =
   let toProject = null;
   if (layer.epsg && layer.epsg !== projectCrs) {
     const dst = crsFromEpsg(projectCrs);
-    if (!dst) notes.push(`The project CRS (EPSG:${projectCrs}) is not one the viewer can convert to: used as it is.`);
+    if (!dst) notes.push(usedAsIs(projectCrs));
     else if (layer.epsg === 4326) { toProject = (x, y) => projectGeographic(dst, x, y); notes.push(`Projected from longitude / latitude (EPSG:4326) into EPSG:${projectCrs}.`); }
     else {
       const src = crsFromEpsg(layer.epsg) || crsFromPrj(layer.definition);
-      if (!src || src.error) throw new Error(`its coordinate system EPSG:${layer.epsg} (${layer.srsName || 'unknown'}) is not one the viewer can project. Export the layer in EPSG:${projectCrs}.`);
+      if (!src || src.error) throw new Error(`its coordinate system EPSG:${layer.epsg} (${layer.srsName || 'unknown'}) is not one the viewer can project. Export the layer in ${gridWords(projectCrs)}.`);
       if (gridToGrid(src, dst, 500000, 4000000)) { toProject = (x, y) => projectPoint(src, dst, x, y); notes.push(`Projected from EPSG:${layer.epsg} into EPSG:${projectCrs}.`); }
     }
   } else if (!layer.epsg && layer.override && layer.definition) {
     const src = crsFromPrj(layer.definition), dst = crsFromEpsg(projectCrs);
     if (!src || src.error) throw new Error(`the chosen .prj cannot be used: ${src?.error || 'unreadable'}`);
-    if (!dst) notes.push(`The project CRS (EPSG:${projectCrs}) is not one the viewer can convert to: used as it is.`);
+    if (!dst) notes.push(usedAsIs(projectCrs));
     else if (gridToGrid(src, dst, 500000, 4000000)) { toProject = (x, y) => projectPoint(src, dst, x, y); notes.push(`Projected from ${layer.srsName || 'the chosen coordinate system'} into EPSG:${projectCrs}.`); }
-  } else if (!layer.epsg) notes.push(`No EPSG code for this layer: coordinates taken to be in the project CRS (EPSG:${projectCrs}).`);
+  } else if (!layer.epsg) notes.push(`No EPSG code for this layer: coordinates taken to be in ${gridWords(projectCrs)}.`);
   const fix = (p) => {
     let x = p[0], y = p[1];
     if (toProject) { const r = toProject(x, y); x = r[0]; y = r[1]; }

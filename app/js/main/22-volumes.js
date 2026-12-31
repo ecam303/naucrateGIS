@@ -819,7 +819,7 @@ function exportSolidsOBJ(layer) {
   const rt = solidRT.get(layer.id);
   if (!rt?.geoms?.size || !manager.origin) { setMsg(`${layer.name}: the solids' geometry is not loaded (${rt?.missing || 'nothing to export'}).`); return; }
   const [ox, oy, oz] = manager.origin;
-  const out = [`# ${layer.name}: volume solids from web3dgis, coordinates in the project CRS (EPSG:${project.crs || 32635}), metres`], vs = [], fs = [];
+  const out = [`# ${layer.name}: volume solids from web3dgis, coordinates in ${projCrs() ? `the project CRS (EPSG:${projCrs()})` : "the project's site grid (no coordinate system)"}, metres`], vs = [], fs = [];
   let base = 0;
   for (const it of layer.items) {
     const pos = rt.geoms.get(solidKey(it)); if (!pos) continue;

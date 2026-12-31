@@ -9,10 +9,10 @@ import { buildLocalDb, suggestLinks } from './localdb.js';
 import { loadSql } from './gpkg.js';
 import { toSqlScript } from './sqlexport.js';
 import { renderLinksSection } from './linkui.js';
-import { forgetTable, tableLinks } from './datalinks.js';
+import { forgetTable, tableLinks, linkTablePictures } from './datalinks.js';
 import { renderDbTablesSection, copyTable } from './dbtables.js';
 
-import { T } from './profile.js';                       // the words of this project (context, find, sub-unit)
+import { T, TW } from './profile.js';                       // the words of this project (context, find, sub-unit)
 const dbState = { open: false, q: '', show: 'all', cat: null, sel: null, page: 0 };   // the "In the database" fold, kept between redraws
 
 const EXTS = ['csv', 'tsv', 'txt', 'xlsx', 'xlsm', 'dbf', 'xml'];
@@ -41,7 +41,8 @@ export function addTables(project, tables) {
     const cells = t.rows.length * t.columns.length;
     if (cells > MAX_CELLS) { refused.push(`${t.name} (${t.rows.length.toLocaleString()} rows × ${t.columns.length} columns is too large for the project file)`); continue; }
     let name = t.name, n = 2; while (list.some(x => x.name === name)) name = `${t.name} (${n++})`;
-    const rec = { id: 't' + Math.random().toString(36).slice(2, 9), name, source: t.source, columns: t.columns, rows: t.rows, key: guessKey(t), added: new Date().toISOString() };
+    const rec = { id: 't' + Math.random().toString(36).slice(2, 9), name, source: t.source, columns: t.columns, rows: t.rows, key: guessKey(t), added: new Date().toISOString(),
+      ...(t.pictures ? { pictures: t.pictures } : {}) };        // a table whose pictures were brought out of a database (accessdb.js)
     list.push(rec); added.push(rec);
   }
   return { added, refused };
@@ -57,21 +58,21 @@ export function guessKey(t) {
 export function renderTablesPane(root, ctx) {
   const project = ctx.project(), list = project.tables || [];
   const open = new Set([...root.querySelectorAll('details[open]')].map(d => d.dataset.id));
-  root.innerHTML = `<p>Spreadsheets and old-database exports used as tables of the project: <b>CSV, TSV, Excel (.xlsx, every sheet), DBF, FileMaker XML</b>.
+  root.innerHTML = `<p>Spreadsheets and old-database exports used as tables of the project: <b>CSV, TSV, Excel (.xlsx, every sheet), Microsoft Access (.accdb, .mdb), DBF, FileMaker XML</b>.
     The files are not changed; the tables are kept in the project. Tick the <b>key</b> column(s) of each table (for example Trench + ${T.Context}): rows are matched between tables by their keys.</p>
-    <div class="row wrap"><label class="small-btn file-btn">Add files…<input id="tb-files" type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,.dbf,.xml" hidden></label>
+    <div class="row wrap"><label class="small-btn file-btn">Add files…<input id="tb-files" type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,.dbf,.xml,.accdb,.mdb" hidden></label>
       ${window.showDirectoryPicker ? '<button id="tb-folder" class="small-btn" type="button">Add a folder…</button>' : ''}</div>
     <div id="tb-msg" class="small" style="white-space:pre-wrap"></div>
     <div id="tb-links"></div>
-    <div class="muted small">Access (.accdb) and FileMaker (.fmp12) files cannot be read directly: export their tables from Access / FileMaker as Excel, CSV or XML first.</div>
+    <div class="muted small">A Microsoft Access database (.accdb, .mdb) is read as it is: you tick which of its tables and saved queries to bring in, and the file is never changed. FileMaker (.fmp12) files cannot be read directly: export their tables from FileMaker as Excel, CSV or XML first.</div>
     <div id="tb-list">${list.length ? '' : '<div class="muted">No tables yet.</div>'}</div>`;
   const msg = (t) => { root.querySelector('#tb-msg').textContent = t; };
   renderLinksSection(root.querySelector('#tb-links'), { project: ctx.project, markDirty: ctx.markDirty, trenches: ctx.trenches, contextsOf: ctx.contextsOf, addTables }, () => rerender());
   const rerender = () => renderTablesPane(root, ctx);
   const readFiles = async (files, replaceId = null) => {
-    const out = [], problems = [];
+    const out = [], problems = [], notes = [];
     for (const f of files) {
-      try { out.push(...await readTableFile(f)); } catch (e) { problems.push(`${f.name}: ${e.message}`); }
+      try { const got = await readTableFile(f); out.push(...got); notes.push(...(got.notes || [])); } catch (e) { problems.push(`${f.name}: ${e.message}`); }
     }
     if (replaceId) {
       const old = (project.tables || []).find(t => t.id === replaceId), t = out[0];
@@ -84,10 +85,12 @@ export function renderTablesPane(root, ctx) {
     }
     const { added, refused } = addTables(project, out);
     if (added.length) ctx.markDirty();
+    // a table that came with pictures is linked as Photos at once when its columns say whose they are
+    for (const t of added) { const l = linkTablePictures(project, t); if (t.pictures) notes.push(l ? `${t.name}: its pictures are shown in the pop-ups of ${[l.map.find ? `${TW.finds} (by ${l.map.find})` : '', l.map.context ? `${TW.contexts} (by ${[l.map.trench, l.map.context].filter(Boolean).join(' + ')})` : ''].filter(Boolean).join(' and ')}.` : `${t.name}: to show its pictures in pop-ups, link the table (Linked data) and say which column holds the ${TW.find} or ${TW.context} number.`); }
     const big = added.filter(t => t.rows.length * t.columns.length > WARN_CELLS).map(t => t.name);
+    rerender();                       // the pane is drawn again first: drawing it empties the message line
     msg([added.length ? `Added ${added.length} table${added.length === 1 ? '' : 's'}: ${added.map(t => `${t.name} (${t.rows.length.toLocaleString()} rows)`).join(', ')}.` : '',
-      big.length ? `Large (kept in the project file): ${big.join(', ')}.` : '', ...refused.map(r => `Not added: ${r}`), ...problems].filter(Boolean).join('\n'));
-    rerender();
+      big.length ? `Large (kept in the project file): ${big.join(', ')}.` : '', ...refused.map(r => `Not added: ${r}`), ...problems, ...notes].filter(Boolean).join('\n'));
   };
   root.querySelector('#tb-files').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) await readFiles(fs); };
   root.querySelector('#tb-folder')?.addEventListener('click', async () => {

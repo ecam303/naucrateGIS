@@ -21,7 +21,7 @@
 // or with a projection the viewer does not know, is refused with a clear message rather than
 // drawn in the wrong place. Without a .prj the file is assumed to be in the project CRS.
 
-import { crsFromPrj, crsFromEpsg, projectPoint, gridToGrid, geographicFromPrj, projectGeographic } from './proj.js';
+import { crsFromPrj, crsFromEpsg, projectPoint, gridToGrid, geographicFromPrj, projectGeographic, gridWords, usedAsIs, cannotConvertInto, crsFromPrjWithBook } from './proj.js';
 
 const NODATA = -1e38;
 const TYPE_KIND = { 1: 'point', 3: 'line', 5: 'polygon', 8: 'multipoint', 11: 'point', 13: 'line', 15: 'polygon', 18: 'multipoint',
@@ -107,14 +107,14 @@ export async function readShapefile({ shp, dbf, prj, cpg }, projectCrs = 32635) 
     if (!geo.error) {
       // A file in longitude and latitude (site lists and gazetteers usually are): every vertex is projected into the
       // project's grid. x is the longitude, y the latitude, as a shapefile stores them.
-      if (!dst) throw new Error(`${prj.name}: the file is in longitude and latitude, and the project's coordinate system (EPSG:${projectCrs}) is not one the viewer can convert to.`);
+      if (!dst) throw new Error(`${prj.name}: the file is in longitude and latitude, and ${cannotConvertInto(projectCrs)}.`);
       const srcDatum = geo.toWgs84 || geo.ell ? { ell: geo.ell, toWgs84: geo.toWgs84 } : null;
       toProject = (x, y) => projectGeographic(dst, x, y, srcDatum); degrees = true;
       notes.push(`Projected from longitude / latitude ("${geo.name}") into EPSG:${projectCrs}.${geo.note ? ' ' + geo.note : ''}`);
     } else {
-      const src = crsFromPrj(wkt);
+      const src = await crsFromPrjWithBook(wkt);
       if (src.error) throw new Error(`${prj.name}: ${/geographic/.test(src.error) ? geo.error : src.error}. Export the shapefile in the project's coordinate system (EPSG:${projectCrs}) or in WGS 84 longitude / latitude and try again.`);
-      if (!dst) notes.push(`The project CRS (EPSG:${projectCrs}) is not one the viewer can convert to: the file is used as it is.`);
+      if (!dst) notes.push(usedAsIs(projectCrs));
       else {
         // exact projection when the grids differ (gridToGrid is null when they are the same grid)
         const probe = gridToGrid(src, dst, 500000, 4000000);
@@ -125,7 +125,7 @@ export async function readShapefile({ shp, dbf, prj, cpg }, projectCrs = 32635) 
       }
     }
   } else {
-    notes.push(`No .prj: the coordinates are taken to be in the project CRS (EPSG:${projectCrs}).`);
+    notes.push(`No .prj: the coordinates are taken to be in ${gridWords(projectCrs)}.`);
     // The file's own bounding box (bytes 36-67 of the header). Numbers that all fit inside ±180 / ±90 are what longitude and
     // latitude look like, but so do shapes drawn in a small local grid, so nothing is converted on a guess: it is said.
     const bx0 = dv.getFloat64(36, true), by0 = dv.getFloat64(44, true), bx1 = dv.getFloat64(52, true), by1 = dv.getFloat64(60, true);

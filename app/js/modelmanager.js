@@ -338,7 +338,7 @@ export class ModelManager extends EventTarget {
         origin: this.origin, maxTex: Math.min((this.isFullRes?.(rec.path) && !this.fieldPrep) ? Math.max(this.settings.maxTex, this.gpuMaxTex || 8192) : this.settings.maxTex, this.gpuMaxTex || 16384),   // a model chosen for full resolution keeps its largest texture (up to the GPU limit)
         maxTris: (rec.fullDetail || (this.isFullRes?.(rec.path) && !this.fieldPrep)) ? 0 : (this.settings.maxTris || 0),   // 0 = no limit (Load full detail)
         manualOffset: place('offset', group.offset),
-        crs: this.settings.crs || 32635,          // project CRS (EPSG): a model's .prj is projected into it
+        crs: this.settings.crs ?? 32635,          // project CRS (EPSG): a model's .prj is projected into it
         upAxis: place('upAxis', group.upAxis) || 'auto',           // 'auto' | 'z' | 'y' (folder setting)
         assumeCrs: place('assumeCrs', group.assumeCrs) || null,       // EPSG of models without a .prj (folder setting)
         ownPrj: place('prjText', group.prjText) || null, ownPrjName: (f ? f.prjName : group.prjName) || '',   // a .prj chosen by hand for the folder (wins over a .prj beside the files)

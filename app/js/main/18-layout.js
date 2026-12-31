@@ -64,10 +64,10 @@ const layouts = () => { const a = (project.layouts ||= []); a.forEach(ensurePage
 const deletable = (it) => ['text', 'rect', 'image'].includes(it.type) && !it.role || it.type === 'map' && it.inset;
 function layoutTexts() { return { title: '{project}', caption: '{project} · {date}\n{scalenote} · {crs}' }; }
 function layoutVars() {
-  const crs = project.crs || 32635;
+  const crs = projCrs();
   return { project: project.name, date: new Date().toISOString().slice(0, 10), title: project.name,
            reconstruction: project.architecture?.attrib === false ? '' : attributionText(),     // who made the reconstructions on screen
-           crs: `EPSG:${crs}${crs === 32635 ? ' (WGS 84 / UTM 35N), heights EGM2008' : crsFromEpsg(crs) ? ` (${crsFromEpsg(crs).name})` : ''}` };
+           crs: !crs ? 'Site grid in metres (no coordinate system)' : `EPSG:${crs}${crs === 32635 ? ' (WGS 84 / UTM 35N), heights EGM2008' : crsFromEpsg(crs) ? ` (${crsFromEpsg(crs).name})` : ''}` };
 }
 
 /**

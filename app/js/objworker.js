@@ -368,26 +368,30 @@ async function placement(head, stem, siblings, geo, crsCode, upAxis = 'auto', as
   const own = `${stem.toLowerCase()}.prj`;
   const key = siblings.has(own) ? own : (prjs.length === 1 && (esri || geo?.source?.endsWith('.wld3'))) ? prjs[0] : null;
   let crs = null, error = null;
+  // (any projected grid of the EPSG register can be a source or the project's grid: proj.js loads its table when a grid
+  // is not one of the built-in ones. A project with no coordinate system, crsCode 0, takes every model as written.)
+  const NO_DST = (c) => (c ? `project CRS EPSG:${c} is not one the viewer can project into` : 'the project has no coordinate system: coordinates used as written');
   if (ownPrj) {
     // a .prj chosen by the person for this folder (Reproject / fix position): it wins over any .prj beside the files
-    const { crsFromPrj, crsFromEpsg, gridToGrid } = await import('./proj.js');
-    const src = crsFromPrj(ownPrj), dst = crsFromEpsg(crsCode);
+    const { crsFromPrjWithBook, needCrs, gridToGrid } = await import('./proj.js');
+    const src = await crsFromPrjWithBook(ownPrj), dst = await needCrs(crsCode);
     if (src.error) { error = `${ownPrjName || 'chosen .prj'}: ${src.error}; coordinates used as written`; notes.push(error); }
-    else if (!dst) notes.push(`project CRS EPSG:${crsCode} is not one the viewer can project into`);
+    else if (!dst) notes.push(NO_DST(crsCode));
     else crs = { src, dst, gridToGrid, file: `${ownPrjName || 'chosen .prj'} (chosen by hand)` };
   } else if (key) {
-    const { crsFromPrj, crsFromEpsg, gridToGrid } = await import('./proj.js');
-    const src = crsFromPrj(await (await asFile(siblings.get(key))).text());
-    const dst = crsFromEpsg(crsCode);
+    const { crsFromPrjWithBook, needCrs, gridToGrid } = await import('./proj.js');
+    const src = await crsFromPrjWithBook(await (await asFile(siblings.get(key))).text());
+    const dst = await needCrs(crsCode);
     if (src.error) { error = `${siblings.get(key)?.name || key}: ${src.error}; coordinates used as written`; notes.push(error); }
-    else if (!dst) { notes.push(`project CRS EPSG:${crsCode} is not one the viewer can project into`); }
+    else if (!dst) { notes.push(NO_DST(crsCode)); }
     else crs = { src, dst, gridToGrid, file: siblings.get(key)?.name || key };
   }
   // no .prj: the folder may say which grid the files are in (Folder setting "Coordinate system when there is no .prj")
   if (!key && !ownPrj && assumeCrs && +assumeCrs !== +crsCode) {
-    const { crsFromEpsg, gridToGrid } = await import('./proj.js');
-    const src = crsFromEpsg(assumeCrs), dst = crsFromEpsg(crsCode);
-    if (!src || !dst) notes.push(`EPSG:${assumeCrs} is not one the viewer can project: coordinates used as written`);
+    const { needCrs, gridToGrid } = await import('./proj.js');
+    const src = await needCrs(assumeCrs), dst = await needCrs(crsCode);
+    if (!crsCode) { /* no coordinate system: nothing to project into, and nothing to say for every model */ }
+    else if (!src || !dst) notes.push(`EPSG:${assumeCrs} is not one the viewer can project: coordinates used as written`);
     else crs = { src, dst, gridToGrid, file: `assumed EPSG:${assumeCrs} (folder setting)` };
   }
   return { up, crs, notes, error };

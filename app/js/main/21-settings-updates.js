@@ -46,7 +46,7 @@ function syncSettingsUI() {
   $('set-cache').checked = settings.modelCache !== false; $('set-cachemb').value = settings.cacheMB || 6000; showCacheInfo();
   $('set-maxtris').value = settings.maxTris ? +(settings.maxTris / 1e6).toFixed(1) : 0;
   $('set-shade').checked = settings.shade;
-  fillCrsSelect($('set-crs'), project?.crs ?? (profile.default_crs || dbSrid), true);
+  fillCrsSelect($('set-crs'), project?.crs ?? (profile.default_crs || dbSrid), true, !!project?.noCrs);
   $('set-crs').disabled = !project; $('set-crs-other-row').hidden = true;
   $('set-hide-empty').checked = !!project?.hideEmptyTrenches;
   $('set-autosave').checked = autosaveOn();
@@ -411,50 +411,97 @@ $('set-shade').onchange = (e) => { settings.shade = e.target.checked; manager.re
 // The grids offered first: [profile] crs_choices of config.toml (a project's usual zones). The plain version offers none and asks
 // for the EPSG code: every WGS 84 / UTM zone (326xx north, 327xx south) is built in, other grids apply to the database layers.
 const CRS_CHOICES = profile.crs_choices;
-function fillCrsSelect(sel, value, withOther) {
+// The coordinate system chooser (New project and Settings share it). Its choices:
+//   * the grids this installation offers (profile.crs_choices);
+//   * "Another grid…": any projected grid of the EPSG register, by its code or by words of its name. The table of grids
+//     (proj.js loadCrsBook) is read when this is first chosen, and fills the suggestions under the box;
+//   * "No coordinate system": a site grid in metres that is not tied to the Earth (see projCrs in part 01).
+function fillCrsSelect(sel, value, withOther, none = false) {
   value = +value || 0;
-  const known = !value || CRS_CHOICES.some(([c]) => c === value);          // no grid yet: "Other EPSG code…" is chosen
+  const known = !value || CRS_CHOICES.some(([c]) => c === value);          // no grid yet: "Another grid…" is chosen
   sel.innerHTML = CRS_CHOICES.map(([c, n]) => `<option value="${c}">EPSG:${c} · ${esc(n)}</option>`).join('')
     + (!known ? `<option value="${value}">EPSG:${value} · ${esc(crsFromEpsg(value)?.name || 'other (database only)')}</option>` : '')
-    + (withOther ? '<option value="other">Other EPSG code…</option>' : '');
-  sel.value = value ? String(value) : 'other';
+    + (withOther ? '<option value="other">Another grid: EPSG code or name…</option><option value="none">No coordinate system (site grid in metres)</option>' : '');
+  sel.value = none ? 'none' : value ? String(value) : 'other';
+  // a grid that is not built in shows its name once the table is there (a project opened in Belgian Lambert, say)
+  if (!known && !crsFromEpsg(value)) needCrs(value).then((d) => { const o = sel.querySelector(`option[value="${value}"]`); if (d && o) o.textContent = `EPSG:${value} · ${d.name}`; });
+}
+/** Suggestions under an "EPSG code or name" box, from the table of grids. */
+async function crsSuggest(input, note) {
+  const text = input.value.trim();
+  if (!crsBookLoaded()) { try { await loadCrsBook(); } catch { note.textContent = 'The list of coordinate systems could not be read: type the EPSG code.'; return; } }
+  if (input.value.trim() !== text) return;                                 // typed on while the table loaded
+  const found = text.length >= 2 ? findCrs(text, 12) : [];
+  $('crs-found').innerHTML = found.map((d) => `<option value="${d.code} · ${esc(d.name)}"></option>`).join('');
+  const code = crsCodeTyped(text), d = code ? await needCrs(code) : null;
+  note.textContent = !text ? '' : d ? `${d.name}.${d.metres === false ? ' This grid is not in metres.' : ''} ${crsCaution(d)}`
+    : code ? (isBuiltInCrs(code) ? '' : `EPSG:${code} is not a projected grid of the register.`)
+    : found.length ? `${found.length === 12 ? 'Many grids match' : `${found.length} grid${found.length === 1 ? '' : 's'} match${found.length === 1 ? 'es' : ''}`}: choose one from the list.` : 'No grid has those words in its name.';
+}
+/** The EPSG code in what was typed: a number, or a suggestion taken from the list ("31370 · BD72 / Belgian Lambert 72"). */
+function crsCodeTyped(text) { const m = String(text || '').trim().match(/^(?:EPSG:?\s*)?(\d{4,6})(?:\s*·.*)?$/i); return m ? +m[1] : 0; }
+/**
+ * What a chooser says: { noCrs: true } | { code, def } | { error }. A grid in feet, or one in degrees, cannot be a
+ * project's grid (everything here is measured in metres); a code the table does not have is still let through, since
+ * the database may know a grid the register table does not, and then only the database layers follow it.
+ */
+async function readCrsChoice(sel, other) {
+  if (sel.value === 'none') return { noCrs: true, code: 0 };
+  if (sel.value !== 'other') return { code: +sel.value, def: crsFromEpsg(+sel.value) };
+  let code = crsCodeTyped(other.value);
+  if (!code && /[a-z]/i.test(other.value) && other.value.trim().length >= 2) {                           // words of a name: fine when they single one grid out
+    try { await loadCrsBook(); } catch { /* answered below */ }
+    const found = findCrs(other.value, 3);
+    if (found.length === 1) code = found[0].code;
+    else return { error: found.length ? 'Several grids match those words: choose one from the list, or type its EPSG code.' : 'No grid has those words in its name. Type its EPSG code (for example 32635 for WGS 84 / UTM zone 35N).' };
+  }
+  if (!(code >= 1024 && code <= 998999)) return { error: 'Choose the coordinate system: the EPSG code or the name of your site grid in metres (for example 32635 for WGS 84 / UTM zone 35N), or "No coordinate system".' };
+  if (code === 4326 || code === 4258 || code === 4979) return { error: `EPSG:${code} is longitude and latitude in degrees. A project works in metres: use the UTM zone of your site (open "Only have a latitude and longitude?" to find it).` };
+  const def = await needCrs(code);
+  if (def && def.metres === false) return { error: `EPSG:${code} (${def.name}) is not in metres. A project works in metres; layers in that grid can still be brought into one.` };
+  return { code, def };
 }
 /** Change the project CRS: everything is rebuilt in the new grid (models reloaded, rasters
  *  resampled, database layers asked again in it). Positions the project stored as coordinates
  *  (alignments, cuts, measurements, sections, imported shapefiles, the site origin) are in the
- *  OLD grid and are not converted, so the user is warned first. */
-async function setProjectCrs(code) {
-  if (!project || !code || code === project.crs) return;
+ *  OLD grid and are not converted, so the user is warned first. `code` 0 = no coordinate system. */
+async function setProjectCrs(code, def = undefined) {
+  code = +code || 0;
+  if (!project || code === projCrs()) { fillCrsSelect($('set-crs'), project?.crs, true, !!project?.noCrs); return; }
   const has = Object.keys(project.transforms || {}).length + Object.keys(project.crops || {}).length + (project.measurements || []).length
     + (project.section ? 1 : 0) + Object.keys(project.localLayers || {}).length;
-  const def = crsFromEpsg(code);
-  if (!window.confirm(`Change the project coordinate system from EPSG:${project.crs} to EPSG:${code}${def ? ` (${def.name})` : ''}?\n\n`
-      + 'Everything is reloaded in the new grid.'
-      + (has ? `\n\nThis project already holds ${has} position${has === 1 ? '' : 's'} in EPSG:${project.crs} (alignments, cuts, measurements, sections or imported shapes). They are NOT converted and will be out of place.` : '')
-      + (def ? '' : `\n\nThe viewer cannot reproject 3D models or rasters into EPSG:${code}: only the database layers will follow it.`))) {
-    fillCrsSelect($('set-crs'), project.crs, true); return;
+  if (def === undefined) def = code ? await needCrs(code) : null;
+  const was = crsText(), now = code ? `EPSG:${code}${def ? ` (${def.name})` : ''}` : 'no coordinate system (a site grid in metres)';
+  if (!window.confirm(`Change the project coordinate system from ${was} to ${now}?\n\n`
+      + (code ? 'Everything is reloaded in the new grid.' : 'Models, rasters and layers are then taken as their numbers stand, with nothing reprojected. Web maps, terrain from the web and data in longitude and latitude cannot be used until the project has a coordinate system again.')
+      + (has ? `\n\nThis project already holds ${has} position${has === 1 ? '' : 's'} in the present grid (alignments, cuts, measurements, sections or imported shapes). They are NOT converted and will be out of place.` : '')
+      + (code && !def ? `\n\nEPSG:${code} is not in the program's table of grids, so it cannot reproject 3D models or rasters into it: only the database layers will follow it.` : '')
+      + (def && crsCaution(def) ? `\n\n${crsCaution(def)}` : ''))) {
+    fillCrsSelect($('set-crs'), project.crs, true, !!project.noCrs); return;
   }
-  const old = project.crs;
   snapshot();
-  project.crs = code; project.origin = null; project.camera = null; manager.origin = null;
-  logChange('coordinate system', `EPSG:${old} → EPSG:${code}`);
+  project.crs = code; if (code) delete project.noCrs; else project.noCrs = true;
+  project.origin = null; project.camera = null; manager.origin = null;
+  logChange('coordinate system', `${was} → ${crsText()}`);
   markDirty();
-  setMsg(`Reloading in EPSG:${code}…`);
+  setMsg(`Reloading in ${crsText()}…`);
   try { folder = await scanHandle(folder.root); await applyProject(true); } catch (e) { alertError(e); }
-  fillCrsSelect($('set-crs'), project.crs, true);
-  $('set-crs-note').textContent = `Now EPSG:${code}. Save the project to keep it.`;
+  fillCrsSelect($('set-crs'), project.crs, true, !!project.noCrs);
+  $('set-crs-note').textContent = `Now ${crsText()}. Save the project to keep it.${def ? ` ${crsCaution(def)}` : ''}`;
 }
 fillCrsSelect($('set-crs'), profile.default_crs, true); $('set-crs').disabled = true;     // until a project is open
 $('set-crs').onchange = (e) => {
-  if (e.target.value === 'other') { $('set-crs-other-row').hidden = false; $('set-crs-other').focus(); return; }
+  if (e.target.value === 'other') { $('set-crs-other-row').hidden = false; $('set-crs-other').focus(); crsSuggest($('set-crs-other'), $('set-crs-note')); return; }
   $('set-crs-other-row').hidden = true;
-  setProjectCrs(+e.target.value);
+  setProjectCrs(e.target.value === 'none' ? 0 : +e.target.value);
 };
-$('set-crs-apply').onclick = () => {
-  const v = Math.round(+$('set-crs-other').value);
-  if (!(v >= 1024 && v <= 99999)) { $('set-crs-note').textContent = 'Type an EPSG code, e.g. 32634.'; return; }
-  $('set-crs-other-row').hidden = true; setProjectCrs(v);
+$('set-crs-other').oninput = () => crsSuggest($('set-crs-other'), $('set-crs-note'));
+$('set-crs-apply').onclick = async () => {
+  const c = await readCrsChoice($('set-crs'), $('set-crs-other'));
+  if (c.error) { $('set-crs-note').textContent = c.error; return; }
+  $('set-crs-other-row').hidden = true; $('set-crs-other').value = ''; setProjectCrs(c.code, c.def ?? null);
 };
+$('set-crs-other').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('set-crs-apply').click(); } };
 
 function alertError(e) { console.error(e); setMsg(`Error: ${e.message}`); }
 

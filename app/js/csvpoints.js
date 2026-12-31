@@ -11,7 +11,7 @@
 // Coordinates: assumed to be in the project CRS, or in the CRS chosen (UTM, Greek Grid, or
 // longitude / latitude), in which case they are projected into the project CRS.
 
-import { crsFromEpsg, projectPoint, projectGeographic, gridToGrid } from './proj.js';
+import { crsFromEpsg, projectPoint, projectGeographic, gridToGrid, usedAsIs } from './proj.js';
 
 export function parseCSV(text) {
   text = String(text).replace(/^﻿/, '');
@@ -60,7 +60,7 @@ export function pointsFromRows(parsed, cols, srcEpsg, projectCrs = 32635) {
   let toProject = null;
   if (srcEpsg && +srcEpsg !== +projectCrs) {
     const dst = crsFromEpsg(projectCrs);
-    if (!dst) notes.push(`The project CRS (EPSG:${projectCrs}) is not one the viewer can convert to: used as it is.`);
+    if (!dst) notes.push(usedAsIs(projectCrs));
     else if (+srcEpsg === 4326) { toProject = (x, y) => projectGeographic(dst, x, y); notes.push(`Projected from longitude / latitude into EPSG:${projectCrs}.`); }
     else {
       const src = crsFromEpsg(srcEpsg);

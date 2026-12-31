@@ -17,7 +17,10 @@ example "(Horn 1981)".
 ## Coordinates and placing things
 
 - <a id="karney-2011"></a>**Karney 2011.** Karney, C.F.F. (2011) Transverse Mercator with an accuracy of a few nanometers. *Journal of Geodesy* 85(8): 475–485. Used for UTM, local site grids and the Greek Grid (reprojection of layers and models).
-- <a id="epsg"></a>**EPSG.** EPSG Geodetic Parameter Dataset: the parameters of the UTM zones and of EPSG:2100 (GGRS87 / Greek Grid), and the three-parameter shift from GGRS87 to WGS 84. ⚠ the exact operation code is not yet confirmed.
+- <a id="mdb-reader"></a>**mdb-reader.** Pätzold, A. and contributors, *mdb-reader* 4.0.0 (MIT): a JavaScript reader of Microsoft Access files (Jet 3 to ACE 16; `.mdb` and `.accdb`), after the Java library Jackcess and the notes of the mdbtools project on the file format. Used to read Access databases in the browser, read-only.
+- <a id="epsg"></a>**EPSG.** IOGP Geomatics Committee, *EPSG Geodetic Parameter Dataset* (epsg.org), v12.029 as carried by PROJ 9.8.1: the parameters of every projected grid the program offers, and for each the shift of its datum to WGS 84 (PROJ's best transformation for the grid's area that needs no grid file). The three-parameter shift from GGRS87 to WGS 84 is the one EPSG lists for the Greek Grid. ⚠ the program carries a reduced form of the dataset; the register itself is the authority.
+- <a id="proj4js"></a>**proj4js.** Adair, M., Greenwood, R., Richard, D., Irons, S., Terral, O. and contributors, *Proj4js* 2.23.1 (MIT), the JavaScript port of PROJ (PROJ contributors (2025) *PROJ coordinate transformation software library*, Open Source Geospatial Foundation, proj.org). Used for every grid that is not Transverse Mercator on a built-in datum. It is given no grid-shift files, so datum shifts are Helmert transformations.
+- <a id="dma-1989"></a>**DMA 1989.** Defense Mapping Agency (1989) *The Universal Grids: Universal Transverse Mercator (UTM) and Universal Polar Stereographic (UPS)*. DMA Technical Manual 8358.2. The numbering of UTM zones, with the exceptions for south-west Norway and Svalbard, used to choose a zone from a latitude and longitude. ⚠ not checked against the original.
 - <a id="horn-1987"></a>**Horn 1987.** Horn, B.K.P. (1987) Closed-form solution of absolute orientation using unit quaternions. *Journal of the Optical Society of America A* 4(4): 629–642. Used by *Align (point pairs)*.
 - <a id="umeyama-1991"></a>**Umeyama 1991.** Umeyama, S. (1991) Least-squares estimation of transformation parameters between two point patterns. *IEEE Transactions on Pattern Analysis and Machine Intelligence* 13(4): 376–380. The similarity fit (shift, turn, one scale) of *Warp*, Plan Studio's control points and local grids. ⚠ the 2D case was written here and not compared.
 - <a id="kasa-1976"></a>**Kåsa 1976.** Kåsa, I. (1976) A circle fitting procedure and its error analysis. *IEEE Transactions on Instrumentation and Measurement* 25: 8–14. Curved walls in reconstructions.
@@ -115,5 +118,5 @@ No code of these programs is used; their way of working guided some screens.
 ## Bundled libraries
 
 three.js (3D drawing and the readers of DAE, FBX, glTF, PLY, STL), geotiff.js (GeoTIFF), sql.js (GeoPackage), Turf.js
-(buffer, clip, dissolve), pdf.js (PDF pages) and LibreDWG (DWG drawings). Their licences are in
+(buffer, clip, dissolve), pdf.js (PDF pages), LibreDWG (DWG drawings), proj4js (map projections) and mdb-reader (Microsoft Access files). Their licences are in
 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).

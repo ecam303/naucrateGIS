@@ -51,6 +51,7 @@ refused with a message rather than misread.
 | `section` | `null` | { a, b, flip, thickness } | v0.1–0.3 |
 | `camera` | `null` | { position, target } | v0.1–0.3 |
 | `words` | `{}` | your own words for a context, the excavated part of one, a find, a bag and a bulk find, each with its plural: `{ context: 'locus', contexts: 'loci', find: 'artefact', finds: 'artefacts' }`. Only the words that differ from the installation's (`[profile.terms]`) are kept; put in use when the project opens |
+| `photos` | `{ dirs: [] }` | photo folders outside the project folder for the photo register (see [LINKING.md](LINKING.md)): `[{ key, name }]`. The folder itself is remembered by the browser under `key`; the register is a table linked as kind `photo` |
 | `links` | `[]` | linked data (see [LINKING.md](LINKING.md)): `{ id, tableId, kind, map: { role: column }, parent }`, which table holds which kind of record, which column plays which role, and which table it belongs to | v0.9.19 |
 | `crops` | `{}` | model path -> [cut, ...] (see crop.js); OBJ files untouched | v0.4 |
 | `bulk` | `[]` | bulk-finds layers (see Bulk finds tab) | v0.4 |

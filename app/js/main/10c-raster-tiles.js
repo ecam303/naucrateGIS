@@ -63,7 +63,8 @@ function rasterTilesChanged(r) {
 
 /** The raster's extent in degrees, from its Detail read (in the project grid). */
 function rasterExtentDeg(r) {
-  const d = rasterRT.get(r.id).data, src = crsFromEpsg(project.crs || 32635);
+  const d = rasterRT.get(r.id).data, src = crsFromEpsg(projCrs());
+  if (!src) return [0, 0, 0, 0];                     // no coordinate system: no place on the globe, so no tiles overlap it
   const b = lonLatBox(d.bbox, (E, N) => toGeographic(src, E, N));
   return [b.w, b.s, b.e, b.n];
 }
@@ -88,7 +89,7 @@ function updateRasterTiles() {
   if (!api.rasterTile || !manager.origin) return;
   const ids = new Set(rasterList().map(r => r.id));
   for (const id of [...tileStates.keys()]) if (!ids.has(id)) dropTileState(id);
-  const dst = crsFromEpsg(project?.crs || 32635);
+  const dst = crsFromEpsg(projCrs());
   if (!dst) return;
   camera.updateMatrixWorld();
   const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -207,7 +208,8 @@ function demTileHeights(st, t) {
       return { ...demHeightsFor(t, inside, k), sig: inside.map((e) => tileKey(e.t)).sort().join(' '), exact: true };
     }
   }
-  const deepest = deepestLevel(dem.meta.maxZoom), dst = crsFromEpsg(project.crs || 32635);
+  const deepest = deepestLevel(dem.meta.maxZoom), dst = crsFromEpsg(projCrs());
+  if (!dst) return undefined;                        // no coordinate system: the Detail DEM is used
   const at = t.z <= deepest ? t : { z: deepest, x: t.x >> (t.z - deepest), y: t.y >> (t.z - deepest) };
   dem.extent ||= rasterExtentDeg(dem.r);
   if (at.z < shallowestLevel(dem.meta.minZoom) || !boxesOverlap(tileBounds(at.x, at.y, at.z), dem.extent)) return undefined;   // no DEM tile there: the Detail DEM is used

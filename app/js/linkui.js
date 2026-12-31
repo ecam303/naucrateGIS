@@ -6,7 +6,9 @@
 // The dialog never changes the table. It shows, before anything is kept, how many rows find their context and which do not (with the
 // nearest misses), so a wrong key is fixed by the person and not guessed by the program.
 import { readTableFile } from './tablelib.js';
-import { KINDS, guessRoles, missingRoles, checkLink, describeCheck, setLink, removeLink, overview } from './datalinks.js';
+import { KINDS, guessRoles, missingRoles, checkLink, describeCheck, setLink, removeLink, overview, linkTablePictures } from './datalinks.js';
+import { looksLikePaths, photoRows, indexFiles, matchPhotos, describeMatch } from './photoreg.js';
+import { photoDirs, choosePhotoDir, removePhotoDir, photoFiles, forgetPhotoFiles, projectFolder } from './photostore.js';
 
 import { T } from './profile.js';                       // the words of this project (context, find, sub-unit)
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -30,8 +32,14 @@ export function openLinkDialog(ctx, opts = {}) {
     <p class="small muted">Say once what a table holds and which column is what. Every tab that needs this kind of record then uses it. You can link as many tables as you have; tables of the same kind are merged, and a table can belong to another table (for example results to their samples). The files are never changed.</p>
     <div class="row wrap"><label class="small">These are <select id="ld-kind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></label></div>
     <div class="row wrap"><label class="small">Table <select id="ld-table"></select></label>
-      <label class="small-btn file-btn">Add files…<input id="ld-files" type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,.dbf,.xml" hidden></label></div>
+      <label class="small-btn file-btn">Add files…<input id="ld-files" type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,.dbf,.xml,.accdb,.mdb" hidden></label></div>
     <div id="ld-roles" class="small" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;margin:6px 0"></div>
+    <div id="ld-photo" class="small" hidden>
+      <label title="Ticked: one column holds the folder and the file name together, for example D:\\Photos\\2018\\IMG_0412.jpg. Not ticked: the column holds only the file name, and the folder (if the register has one) is in its own column."><input type="checkbox" id="ld-fullpath"> The file column holds the whole path (the folder and the picture's name together)</label>
+      <div class="muted">The folders written in a register are from the computer it was made on, so each picture is looked for by its name, in the project folder and in the photo folders below. The folders in the register only decide between two pictures of the same name.</div>
+      <div class="row wrap" style="margin-top:4px"><button type="button" id="ld-photodir" class="small-btn" title="Photos kept outside the project folder: choose the folder that holds them (its subfolders are searched too). It is read where it is, never copied or changed.">Choose photo folder…</button>
+        <button type="button" id="ld-photoscan" class="small-btn" title="Walk the photo folders again, after pictures were added or moved">Look again</button></div>
+      <div id="ld-photodirs"></div></div>
     <details id="ld-parent-box" class="small"><summary>This table belongs to another table (optional)</summary>
       <div class="muted">For example results that belong to samples: they share the sample number. This builds the relation in the local database.</div>
       <label>Parent table <select id="ld-parent"></select></label><div id="ld-parent-cols"></div></details>
@@ -56,7 +64,7 @@ export function openLinkDialog(ctx, opts = {}) {
   function drawRoles() {
     const t = table(); if (!t) { $('ld-roles').innerHTML = ''; $('ld-check').textContent = 'Add a CSV, Excel or DBF file to begin.'; $('ld-list').innerHTML = ''; return; }
     $('ld-roles').innerHTML = KINDS[kind()].roles.map(r => `<span>${esc(r.label)}${r.req ? ' *' : ''}</span>${colSelect(r.id, map[r.id])}`).join('');
-    $('ld-roles').querySelectorAll('select').forEach(s => { s.onchange = () => { map[s.dataset.role] = s.value; if (!s.value) delete map[s.dataset.role]; check(); }; });
+    $('ld-roles').querySelectorAll('select').forEach(s => { s.onchange = () => { map[s.dataset.role] = s.value; if (!s.value) delete map[s.dataset.role]; if (s.dataset.role === 'file') drawPhoto(); check(); }; });
     drawParent(); check();
   }
   function drawParent() {
@@ -70,11 +78,35 @@ export function openLinkDialog(ctx, opts = {}) {
     };
     $('ld-parent').onchange = drawCols; drawCols();
   }
+  // ---- a photo register: its own choices, and a check of the FILES in place of the check of contexts ----
+  let fullPath = null;                       // null: not chosen yet, the column decides (photoreg.js looksLikePaths)
+  const photoOpts = () => (kind() === 'photo' ? { fullPath: $('ld-fullpath').checked } : null);
+  async function drawPhoto() {
+    $('ld-photo').hidden = kind() !== 'photo'; $('ld-parent-box').hidden = kind() === 'photo';
+    if (kind() !== 'photo') return;
+    const t = table(), i = t ? t.columns.findIndex(c => c.name === map.file) : -1;
+    $('ld-fullpath').checked = fullPath ?? (i >= 0 && looksLikePaths(t.rows.map(r => r[i])));
+    const dirs = await photoDirs(project);
+    $('ld-photodirs').innerHTML = `<div>Looked in: the project folder${dirs.map(d => `; <b>${esc(d.name)}</b>${d.ready ? '' : ' <span class="bad-text">(choose it again: this browser no longer has it)</span>'} <button type="button" class="small-btn ld-rmdir" data-key="${esc(d.key)}" title="Stop looking in this folder. The folder and its pictures are not touched.">remove</button>`).join('')}</div>`;
+    $('ld-photodirs').querySelectorAll('.ld-rmdir').forEach(b => { b.onclick = () => { removePhotoDir(project, b.dataset.key); ctx.markDirty(); drawPhoto(); check(); }; });
+  }
+  async function checkPhotos(t) {
+    $('ld-check').textContent = 'Looking for the pictures…';
+    const { files, waiting } = await photoFiles(project, projectFolder(), { ask: true });
+    const trial = { tables: project.tables, links: [{ tableId: t.id, kind: 'photo', map, opts: photoOpts() }] };
+    const m = matchPhotos(photoRows(trial), indexFiles(files));
+    $('ld-check').textContent = describeMatch(m, t.name) + `\n${files.length.toLocaleString()} picture files in the folders looked in.`
+      + (waiting.length ? `\nNot looked in (choose again): ${waiting.join(', ')}.` : '');
+    const lost = m.photos.filter(p => p.how === 'missing' || p.how === 'no file'), twice = m.photos.filter(p => p.several);
+    $('ld-list').innerHTML = (lost.length ? `<b>Pictures not found</b> (the first ${Math.min(lost.length, 12)} of ${lost.length}):<ul style="margin:2px 0 0 16px">${lost.slice(0, 12).map(p => `<li>row ${p.row + 2}: ${p.name ? `“${esc(p.name)}”` : 'no file written'}</li>`).join('')}</ul>` : '')
+      + (twice.length ? `<b>Several files have the same name</b> (the first ${Math.min(twice.length, 8)} of ${twice.length}):<ul style="margin:2px 0 0 16px">${twice.slice(0, 8).map(p => `<li>row ${p.row + 2}: “${esc(p.name)}” is there ${p.several} times; used ${esc(p.file.path)}</li>`).join('')}</ul>` : '');
+  }
   async function check() {
     const t = table(); if (!t) return;
     $('ld-check').textContent = 'Checking…'; await ctxReady;
     const miss = missingRoles(kind(), map);
     if (miss.length) { $('ld-check').textContent = `Choose a column for: ${miss.join(', ')}.`; $('ld-list').innerHTML = ''; return; }
+    if (kind() === 'photo') return checkPhotos(t);
     const chk = checkLink(t, kind(), map, contexts);
     $('ld-check').textContent = describeCheck(chk, t.name);
     $('ld-list').innerHTML = chk.unmatched.length ? `<b>Rows that found no ${T.context}</b> (the first ${Math.min(chk.unmatched.length, 12)}):<ul style="margin:2px 0 0 16px">${chk.unmatched.slice(0, 12).map(u => `<li>row ${u.row + 2}: “${esc(u.text)}” ${u.how === 'no trench' ? '(the number is in several trenches: name the trench)' : `(no such ${T.context})`}${u.near.length ? ` — did you mean ${u.near.map(n => `${esc(n.ctx.trench)}/${esc(n.ctx.identifier)} (${esc(n.why)})`).join(', ')}?` : ''}</li>`).join('')}</ul>` : '';
@@ -83,7 +115,8 @@ export function openLinkDialog(ctx, opts = {}) {
     const t = table(); if (!t) return;
     const old = project.links.find(l => l.tableId === t.id && l.kind === kind());
     map = old ? { ...old.map } : guessRoles(t, kind());
-    drawRoles();
+    fullPath = old?.opts?.fullPath ?? null;
+    drawRoles(); drawPhoto();
   }
 
   $('ld-kind').value = opts.kind || 'sample';
@@ -91,11 +124,16 @@ export function openLinkDialog(ctx, opts = {}) {
   $('ld-kind').onchange = choose; $('ld-table').onchange = choose;
   $('ld-files').onchange = async (e) => {
     const files = [...e.target.files]; e.target.value = ''; const out = [], problems = [];
-    for (const f of files) { try { out.push(...await readTableFile(f)); } catch (x) { problems.push(`${f.name}: ${x.message}`); } }
+    const notes = [];
+    for (const f of files) { try { const got = await readTableFile(f); out.push(...got); notes.push(...(got.notes || [])); } catch (x) { problems.push(`${f.name}: ${x.message}`); } }
     const { added, refused } = ctx.addTables(project, out);
+    for (const x of added) linkTablePictures(project, x);
     if (added.length) { ctx.markDirty(); fillTables(added[0].id); choose(); }
-    $('ld-err').textContent = [...refused.map(r => `Not added: ${r}`), ...problems].join('\n');
+    $('ld-err').textContent = [...refused.map(r => `Not added: ${r}`), ...problems, ...notes].join('\n');
   };
+  $('ld-fullpath').onchange = () => { fullPath = $('ld-fullpath').checked; check(); };
+  $('ld-photodir').onclick = async () => { if (await choosePhotoDir(project)) { ctx.markDirty(); await drawPhoto(); check(); } };
+  $('ld-photoscan').onclick = () => { forgetPhotoFiles(); check(); };
   $('ld-cancel').onclick = () => dlg.close();
   dlg.addEventListener('close', () => dlg.remove());
   $('ld-save').onclick = () => {
@@ -107,7 +145,10 @@ export function openLinkDialog(ctx, opts = {}) {
       if (!p.key?.length || cols.length !== p.key.length || cols.some(c => !c)) { $('ld-err').textContent = 'Choose which column of this table matches each key column of the parent table, or set the parent to (none).'; return; }
       parent = { tableId: pid, cols, key: [...p.key] };
     }
-    const l = setLink(project, { tableId: t.id, kind: kind(), map, parent }); ctx.markDirty(); dlg.close(); opts.onDone?.(l);
+    const l = setLink(project, { tableId: t.id, kind: kind(), map, parent, opts: photoOpts() });
+    if (kind() === 'photo') delete l.auto;                 // made or changed by hand: it is the user's from now on
+    else linkTablePictures(project, t, l);                 // the table's own pictures follow what it was just said to be
+    forgetPhotoFiles(); ctx.markDirty(); dlg.close(); opts.onDone?.(l);
   };
   dlg.showModal();
 }

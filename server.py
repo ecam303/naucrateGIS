@@ -1089,8 +1089,11 @@ class Database:
             if gcol:
                 try:
                     rows = conn.execute(sql.SQL(
-                        "SELECT to_jsonb(t) - {gc} AS j, ST_AsGeoJSON(ST_Transform(t.{gcn}, %s)) AS g FROM {tab} t LIMIT 5000"
-                    ).format(gc=sql.Literal(gcol), gcn=sql.Identifier(gcol), tab=ident), (srid,)).fetchall()
+                        "SELECT to_jsonb(t) - {gc} AS j, ST_AsGeoJSON({geom}) AS g FROM {tab} t LIMIT 5000"
+                    ).format(gc=sql.Literal(gcol), tab=ident,
+                             # srid 0: a project with no coordinate system takes the shapes as they are stored
+                             geom=sql.SQL("ST_Transform(t.{g}, {s})").format(g=sql.Identifier(gcol), s=sql.Literal(int(srid))) if srid
+                             else sql.SQL("t.{g}").format(g=sql.Identifier(gcol)))).fetchall()
                 except Exception:
                     conn.rollback()
             if rows is None:
@@ -1850,7 +1853,8 @@ class Handler(SimpleHTTPRequestHandler):
         port = self.server.server_address[1]
         host = f"127.0.0.1:{port}"
         errors, done = [], 0
-        srid = int(srid) if srid else (self.cfg.auto or {}).get("srid") or int(self.cfg.profile.get("default_crs") or 0) or 32635
+        # "none": the project has no coordinate system, so the shapes are kept as they are stored (srid 0 = no transform)
+        srid = 0 if srid == "none" else (int(srid) if srid else (self.cfg.auto or {}).get("srid") or int(self.cfg.profile.get("default_crs") or 0) or 32635)
 
         def ask(method, path, payload=None):
             nonlocal done
@@ -1960,7 +1964,7 @@ class Handler(SimpleHTTPRequestHandler):
             if parts == ["micromorph"]:
                 if self.db is None:      # this request is answered before the general check below: without it, no database gave a 500
                     raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "database not configured")
-                return self.send_json(self.db.micromorph(int(qs.get("srid") or 32635)))
+                return self.send_json(self.db.micromorph(0 if qs.get("srid") == "none" else int(qs.get("srid") or 32635)))
 
             if parts == ["objects"]:
                 return self.send_json(self.list_objects())
@@ -2429,8 +2433,11 @@ def create_starter_tables(cfg: Config, srid: int | None) -> None:
     login of config.toml / WEB3DGIS_DB_PASSWORD / the saved login. The viewer itself stays read-only."""
     if not cfg.db_enabled:
         raise SystemExit("Set [database] host and dbname in config.toml (or connect once in the program) first.")
-    if not srid or not 1024 <= srid <= 998999:
-        raise SystemExit("Say which grid the coordinates are in: --srid <EPSG code>, for example --srid 32635 (WGS 84 / UTM zone 35N).")
+    # --srid 0: a site grid in metres with no coordinate system (a project made with "No coordinate system"); PostGIS
+    # keeps such shapes with SRID 0, and the program asks for them untransformed.
+    if srid is None or not (srid == 0 or 1024 <= srid <= 998999):
+        raise SystemExit("Say which grid the coordinates are in: --srid <EPSG code>, for example --srid 32635 (WGS 84 / UTM zone 35N), "
+                         "or --srid 0 for a site grid in metres with no coordinate system.")
     if not cfg.configured_password():
         saved = credentials.load()
         if saved and all(saved.get(k) == v for k, v in cfg.server_key().items()):
@@ -2440,7 +2447,7 @@ def create_starter_tables(cfg: Config, srid: int | None) -> None:
     try:
         with psycopg.connect(**info, autocommit=False) as conn:
             conn.execute("CREATE EXTENSION IF NOT EXISTS postgis")
-            if not conn.execute("SELECT 1 FROM spatial_ref_sys WHERE srid = %s", (srid,)).fetchone():
+            if srid and not conn.execute("SELECT 1 FROM spatial_ref_sys WHERE srid = %s", (srid,)).fetchone():
                 raise SystemExit(f"EPSG:{srid} is not a grid PostGIS knows (spatial_ref_sys). Nothing was made.")
             conn.execute(text)
             n = conn.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema = %s", (STARTER_SCHEMA,)).fetchone()[0]
@@ -2543,7 +2550,7 @@ def main():
         keros_tools.add_arguments(ap)                # --metal, --structures, --outlines, --asu, --context-finds
     ap.add_argument("--create-starter-tables", action="store_true",
                     help="make the starter tables (schema naucrate) in the configured database; needs --srid and a role that may create tables")
-    ap.add_argument("--srid", type=int, help="EPSG code of the site grid for --create-starter-tables, e.g. 32635")
+    ap.add_argument("--srid", type=int, help="EPSG code of the site grid for --create-starter-tables, e.g. 32635 (0: a site grid with no coordinate system)")
     ap.add_argument("--import-table", metavar="FILE", help="import a .csv or .xlsx table into the starter tables (preview unless --apply); needs --into")
     ap.add_argument("--into", metavar="TABLE", help="for --import-table: trench, context, unit, find, bag, sample, photo or stratigraphy")
     ap.add_argument("--trench", metavar="CODE", help="for --import-table: the trench of every row that has no trench column")

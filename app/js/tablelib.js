@@ -5,6 +5,7 @@
 //                     (UTF-8, UTF-16, Greek Windows-1253, Western Windows-1252)
 //   Excel .xlsx       every sheet is a table; shared strings, inline strings, booleans, dates (by the cell's number format); no library needed
 //   DBF               dBase / FileMaker / Access exports (the attribute file of a shapefile too)
+//   Access .accdb .mdb  its tables, and its saved queries when they are plain selections and joins (accessdb.js; read-only)
 //   FileMaker XML     File → Save/Send Records As → XML (the FMPXMLRESULT grammar)
 // A table is { name, source, columns: [{ name, type }], rows: [[value, …]] }, type = 'integer' | 'number' | 'date' | 'text'.
 // Values are kept as read (a CSV cell "012" stays "012"; keys are matched later with normKey), so nothing is changed by reading.
@@ -174,14 +175,17 @@ export function normKey(v) {
   return s;
 }
 
-/** Tables from one file chosen by the user ({ name, arrayBuffer() }): .csv .tsv .txt .xlsx .dbf .xml (FileMaker). */
+/** Tables from one file chosen by the user ({ name, arrayBuffer() }): .csv .tsv .txt .xlsx .dbf .xml (FileMaker) .accdb .mdb (Access).
+ *  The list may carry `.notes` (texts for the user: what was left out, and why). */
 export async function readTableFile(file) {
   const base = file.name.replace(/\.[^.]+$/, ''), ext = (file.name.match(/\.([^.]+)$/)?.[1] || '').toLowerCase(), bytes = new Uint8Array(await file.arrayBuffer());
   if (ext === 'xlsx' || ext === 'xlsm') return readXlsx(bytes, file.name);
   if (ext === 'xls') throw new Error('old Excel (.xls) files cannot be read: in Excel use Save As → Excel Workbook (.xlsx) or CSV');
   if (ext === 'dbf') return [readDbf(bytes, null, base)];
   if (ext === 'xml') { const t = decodeText(bytes); if (!/<FMPXMLRESULT/.test(t)) throw new Error('this XML is not a FileMaker export (FMPXMLRESULT)'); return [readFmpXml(t, base)]; }
-  if (ext === 'accdb' || ext === 'mdb') throw new Error('Access files cannot be read directly yet: in Access use External Data → Export → Excel (or Text File) for each table');
+  // Microsoft Access: read with the mdb-reader library, which is only loaded now (accessdb.js). The user ticks which
+  // tables and saved queries to bring in; what was left out or could not be run rides on the list as `.notes`.
+  if (ext === 'accdb' || ext === 'mdb') { const { readAccessFile } = await import('./accessdb.js'); return readAccessFile(file, bytes); }
   if (ext === 'fmp12' || ext === 'fp7') throw new Error('FileMaker files cannot be read from outside FileMaker: use File → Save/Send Records As → Excel, CSV or XML');
   const t = tableFromRows(parseDelimited(decodeText(bytes), ext === 'tsv' ? '\t' : null), base, file.name);
   return [t];

@@ -27,6 +27,7 @@ export function newProject(name) {
     settings: { maxTex: 2048, budgetMB: 1500, shade: false },
     naming: { ...DEFAULT_NAMING },     // folder layout + model name -> database key rule
     words: {},                         // your own words for a context, a sub-unit and a find (words.js): only those that differ from the installation's, e.g. { context: 'locus', contexts: 'loci' }
+    photos: { dirs: [] },              // photo register (photoreg.js): the linked photo folders [{ key, name }]; the register itself is a table linked as kind 'photo'
     links: [],                         // linked data (datalinks.js): [{ id, tableId, kind, map: {role: column}, parent }]: which table holds which kind of record
     rasterGroups: { empty: [], collapsed: {} },   // groups of the rasters in the Layers panel (a raster's own group is r.group, "Group › Sub-group")
     treeOrder: {},                     // your own order of the groups in the Models list: { '<grouping>|<parent group>': [names] }

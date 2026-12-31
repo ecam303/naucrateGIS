@@ -90,7 +90,7 @@ async function refreshOffline() {
 $('off-make').onclick = async () => {
   const b = $('off-make'), m = $('off-msg'); b.disabled = true; m.textContent = 'Reading every layer from the server…';
   try {
-    const r = await api.snapshotDo({ action: 'make', srid: project?.crs || undefined });
+    const r = await api.snapshotDo({ action: 'make', srid: project?.noCrs ? 'none' : (project?.crs || undefined) });
     m.textContent = `Done: ${fmtNum(r.answers)} answers kept in ${r.seconds} s.${r.errors?.length ? ` ${r.errors.length} could not be read (e.g. ${r.errors[0]}).` : ''} From now on, what you look at while connected is added to the copy.`;
     toast('Offline copy made', 'ok');
   } catch (e) { m.textContent = e.message; toast(e.message, 'bad'); }
@@ -401,7 +401,7 @@ async function runQuery(q) {
     rt.centre0 = centreOfFeatures(fc.features);                       // of the ORIGINAL numbers (turning is about it)
     if (!q.local && q.tableJoin) applyTableJoin(q, fc.features, rt);      // columns of a library table, used like database columns (not stored in the database)
     if (clientSide) fc.features = fc.features.filter(f => testConditions(q.conditions, fld => f.properties?.[fld]));
-    if (q.xform) fc.features = applyToFeatures(fc.features, makeXform(q.xform, project.crs || 32635));
+    if (q.xform) fc.features = applyToFeatures(fc.features, makeXform(q.xform, projCrs()));
     rt.features = fc.features;
     rt.truncated = fc.truncated;
     if (q.mode === 'points') {

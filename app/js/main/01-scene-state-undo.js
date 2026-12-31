@@ -27,6 +27,8 @@ import { heightFieldVolume, polygonArea, inPolygon, stackedVolumes } from './vol
 import { DEFAULT_NAMING, nameParam, keyContext, trenchCode, describeModel } from './modelnames.js';
 import { createProjectLock } from './projectlock.js';
 import { projectText } from './fsaccess.js';
+import { needCrs, loadCrsBook, crsBookLoaded, isBuiltInCrs, findCrs, crsCaution, utmCodeFor, crsFromPrjWithBook } from './proj.js';   // any projected grid, not only UTM and the Greek Grid
+import { setAccessPictureHost, safeName } from './accessdb.js';   // pictures kept inside an Access database (20a)
 import { hasFSA, scanHandle, scanFileList, noFolder, rememberHandle, recallHandle,
          ensurePermission, OUTPUT_DIR, copyIntoFolder, linkFolder, linkParent, scanModelFolders, recallLinkedHandle, relinkHandle, writeSidecar, readSidecar } from './fsaccess.js';
 import { colourBy, fieldNames } from './ctxcolour.js';
@@ -64,7 +66,9 @@ import { LEVELS as LS_LEVELS, buildAttestations as lsBuildAttestations, groupPla
          refLink as lsRefLink, guessSiteColumns as lsGuessSiteColumns, markSites as lsMarkSitesFn, SITE_WITH as LS_SITE_WITH, SITE_WITHOUT as LS_SITE_WITHOUT, SITE_COLOURS as LS_SITE_COLOURS } from './landscape.js';
 import { TERRAIN as LS_TERRAIN, loadTerrain as lsLoadTerrain, forgetTiles as lsForgetTiles, lonLatBox } from './terraintiles.js';
 import { TERRAIN_SAMPLES, IMAGE_TILE, tileLon, tileLat, tileBounds, boxesOverlap, tileKey, tileMetres, shallowestLevel, deepestLevel, decodeTerrarium, demHeightsFor, parentOf, tilesCovering, selectTiles, drawSet, texelPixels, LruCache } from './ikaros/tiles.js';   // IKAROS rasters as tiles (10c)
-import { findSources } from './datalinks.js';
+import { findSources, splitContext } from './datalinks.js';
+import { photosOf } from './photoreg.js';                               // photo register: which photos belong to a context or a find
+import { setPhotoHost, registerPhotos, previewURL, fullURL, canShow, forgetPhotoFiles, addPhotoFiles } from './photostore.js';   // ... and where their files are
 import { loadContexts as loadLinkContexts } from './linkui.js';
 import { initCorr, showCorrTab, corrState } from './corrtab.js';
 import { initPlansStudio, openPlansStudio, plansState } from './plansstudio.js';
@@ -312,6 +316,19 @@ function markDirty() {
 // models, the camera, Settings, the Edit tab, geometry editing, Architecture and the layout editor (those keep
 // their own Ctrl+Z).
 // ---------------------------------------------------------------------------
+// THE PROJECT'S GRID, asked in one place.
+//   projCrs()    the EPSG code everything is shown and measured in; 0 for a project with NO coordinate system.
+//   A project with no coordinate system (project.noCrs, its crs kept as 0) is a site grid in metres that is not tied
+//   to the Earth: a site surveyed from an arbitrary peg, or models that were never georeferenced. Everything that only
+//   needs metres works (measuring, sections, volumes, the scale bar, the database when its tables carry the same
+//   numbers). What needs to know WHERE on Earth the site is cannot: web maps and terrain, GPS points and layers in
+//   longitude and latitude, reprojecting a layer or a model from another system. Each of those says so (noCrsSay).
+//   Code 0 is also what the server takes as "give the shapes as they are stored", so the database layers need nothing more.
+const projCrs = () => (project?.noCrs ? 0 : (+project?.crs || 32635));
+/** The table of grids, read when data in some other grid may be met (an import, a reprojection). Never throws. */
+const crsBook = () => loadCrsBook().catch(() => 0);
+const crsText = (code = projCrs()) => (code ? `EPSG:${code}` : 'no coordinate system (site grid in metres)');
+const noCrsSay = (what) => `${what} needs to know where on Earth the site is, and this project has no coordinate system. Give it one under Settings, Project coordinate system.`;
 const UNDO_KEYS = ['queries', 'localLayers', 'layouts', 'micro', 'bulk', 'words'];      // words: the project's own words (words.js)
 const undoSt = { past: [], future: [], last: null, proj: null, t0: 0, timer: null, busy: false };
 const undoEmpty = (v) => v === undefined || (Array.isArray(v) ? !v.length : v && typeof v === 'object' && !Object.keys(v).length && true);

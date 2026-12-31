@@ -25,5 +25,5 @@ check('keys: 012 = 12 = 12.0 = " 12 "', ['012', '12', '12.0', ' 12 ', 12].every(
 check('types', guessType(['1', '2']) === 'integer' && guessType(['1.5', '2']) === 'number' && guessType(['2018-01-02']) === 'date' && guessType(['a']) === 'text' && guessType(['007']) === 'text');
 let msgs = [];
 for (const n of ['x.accdb', 'x.fmp12', 'x.xls']) { try { await readTableFile({ name: n, arrayBuffer: async () => new ArrayBuffer(4) }); } catch (e) { msgs.push(e.message); } }
-check('Access / FileMaker / old Excel give a clear way forward', msgs.length === 3 && /Export/.test(msgs[0]) && /Save\/Send Records/.test(msgs[1]) && /\.xlsx/.test(msgs[2]), msgs.join(' | ').slice(0, 120));
+check('a file named .accdb that is not a database, FileMaker and old Excel each give a clear way forward', msgs.length === 3 && /Export/.test(msgs[0]) && /Save\/Send Records/.test(msgs[1]) && /\.xlsx/.test(msgs[2]), msgs.join(' | ').slice(0, 120));
 console.log(`${ok}/${ok + bad} passed`); process.exit(bad ? 1 : 0);
