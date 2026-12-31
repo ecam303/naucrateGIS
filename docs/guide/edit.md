@@ -10,7 +10,7 @@ in the project and replayed when the project opens.
 | **Align (point pairs)** | split screen: pick matching points on a reference model and on the model to move |
 | **Crop / divide model** | remove bad parts of a model with a lasso, or cut it into its contexts |
 | **Reproject mesh** | fix the position of one model: coordinate system or your own `.prj`, axes, up axis, offset |
-| **Reproject / warp layer** | place a layer or raster: reproject, move / turn / scale, or warp to control points |
+| **Georeference** | place a raster or layer: from control points (Helmert, polynomial, thin plate spline and more), by hand, or by reprojecting |
 | **Edit geometry** | correct a polygon's vertices; the corrections go to a fix list |
 
 ## The usual order for new models
@@ -67,28 +67,63 @@ own `.prj` file), which axis is up, whether axes are swapped, and an offset. The
 changed. The projection is the transverse Mercator of [Karney (2011)](references.md#karney-2011), which covers UTM, local site grids and the Greek
 Grid; the parameters of each system are those of the [EPSG dataset](references.md#epsg).
 
-## Reproject / warp layer
+## Georeference
 
-Puts a layer (points, lines, polygons, a database layer) or a raster in the right place. The original numbers are never
-changed; *Remove transform* puts everything back.
+Puts a raster (a scanned plan, a photograph, a map) or a layer (points, lines, polygons, a database layer) in its right
+place. The original numbers are never changed; *Remove transform* puts everything back. A raster with no position of its
+own is shown where you were looking, marked *not placed yet*, with a *Georeference…* button on its row.
 
 | Do | What it is for |
 |---|---|
+| **Control points** | you say where points of the layer belong, and choose the method that fits them |
+| **By hand (drag, turn, scale)** | drag it into place in the view, or type a shift, a turn and a scale |
 | **Reproject** | the layer's numbers are in another coordinate system (a local site grid, the Greek Grid) |
-| **Move / turn / scale** | type a shift east and north, a turn and a scale, about the centre of the layer |
-| **Warp (control points)** | one line per control point: where a point of the layer is, and where it should be |
 | **Heights only** | the layer's heights are on another height system |
 
-**The three warps**
+**Control points.** A control point is a pair: a point of the layer, and where it belongs. Press *Add points by
+clicking*, click the point on the layer, then click where it belongs (on a model, a point, a line, a polygon or another
+raster); repeat. Or type or paste them, one per line: `from E, from N, to E, to N`. Orange marks show the points on the
+layer, green marks where they belong.
+
+**The methods.** The names are those of QGIS and GDAL, so a fit can be compared with one made there.
 
 | Method | Needs | What it can do |
 |---|---|---|
-| **Shift only** | 1 point or more | move |
-| **Similarity** | 2 points or more | move, turn and one scale: shapes stay shapes ([Umeyama 1991](references.md#umeyama-1991)) |
-| **Affine** | 3 points or more, spread over an area | also stretch and shear (rubber-sheeting), by least squares |
+| **Shift only** | 1 point | move |
+| **Linear** | 2 points | move, and a scale for each axis; no turning |
+| **Helmert** | 2 points | move, turn and one scale: shapes stay shapes ([Umeyama 1991](references.md#umeyama-1991)) |
+| **Polynomial 1** | 3 points, not in a line | also stretch and shear (an affine fit) |
+| **Polynomial 2** | 6 points | one smooth bend |
+| **Polynomial 3** | 10 points | a double bend; unreliable outside the points |
+| **Projective** | 4 points | a flat thing photographed at an angle ([Hartley and Zisserman 2003](references.md#hartley-zisserman-2003)) |
+| **Thin plate spline** | 3 points | passes through every point exactly and bends locally ([Bookstein 1989](references.md#bookstein-1989)) |
 
-Use the similarity unless you know the drawing is stretched: an affine fit will hide a bad control point by bending
-the whole layer.
+- Give more points than the minimum. With only the minimum, the fit passes through them all and its error is zero,
+  which says nothing.
+- The table lists the error of each point and the RMSE (the root mean square error, in metres). The worst point is marked.
+- Use Helmert unless you know the drawing is distorted. Each step down the table can hide a wrong control point by
+  bending the layer to fit it.
+- A thin plate spline always has zero error, so the table adds a column *without it*: how far each point lands from its
+  place when the fit is made without that point. A wrong point stands out there.
+- The four straight methods (Shift, Linear, Helmert, Polynomial 1) move a raster as it is. The four that bend it redraw
+  it, which takes a moment on a large picture.
+- The polynomial fits are least squares on coordinates brought to zero mean and unit size
+  ([Hartley 1997](references.md#hartley-1997)).
+
+**By hand.** *Drag it in the view* moves the layer with the mouse, from where it is now: drag to move, *Shift* + drag
+to turn, *Ctrl* + drag to make it larger or smaller (both about its centre). The right button and the wheel still move
+the view. Nothing is kept until *Apply*. Typed numbers start from the layer's original position. A layer placed by a
+bending fit or by a change of coordinate system cannot be dragged further.
+
+**Save it for use elsewhere.** At the foot of the pane, once the placing is applied:
+
+| What | When to use it |
+|---|---|
+| **Save as GeoTIFF** | one file that carries its position and the project's coordinate system. *Size*: as shown, or the full size of the original (up to 4,096 cells on the longer side). A picture that was turned or bent is redrawn north-up |
+| **Save a world file for the original** | a small text file (`.pgw`, `.jgw`, `.tfw`) to put beside the original picture, with the same name. The picture is not redrawn, so nothing is lost. Only for a placing that does not bend it; it does not say which coordinate system it is in |
+| **Export this layer…** | for a shapes layer: opens *Export shapes* on it (shapefile, GeoPackage, GeoJSON, CSV), in its new place |
+
+A raster that is not placed yet is not saved: it would only carry the spot where it happens to be shown.
 
 **Heights.** The project's heights are above the geoid (sea level, EGM2008). Raw GNSS heights are above the ellipsoid:
 choose *ellipsoidal* and type the geoid height N at the site, and the program subtracts it (H = h − N). You type N;

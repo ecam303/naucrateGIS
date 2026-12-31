@@ -270,7 +270,7 @@
         </div><span class="rlabel">3D edit: 1. align · 2. crop and divide into {contexts}</span></div>
         <div class="rgroup"><div class="rbtns">
           <button id="btn-reproj-mesh" disabled title="Reproject / fix the position of ONE model: coordinate system or your own .prj, axes, up axis, offset. The other models of its folder are not changed.">Reproject mesh</button>
-          <button id="btn-xform" title="Put a layer or raster in the right place: reproject from another coordinate system, move / turn / scale, or warp to control points; also change heights (geoid). The original numbers are kept.">Reproject / warp layer</button>
+          <button id="btn-xform" title="Put a layer or raster in its right place: from control points (Helmert, polynomial, thin plate spline and more), by hand (drag, turn, scale), or by reprojecting from another coordinate system; also change heights (geoid). The original numbers are kept.">Georeference</button>
         </div><span class="rlabel">Layers: place · reproject · warp</span></div>
         <div class="rgroup"><div class="rbtns">
           <button id="btn-geomedit" class="tool" data-tool="geomedit" title="Correct a polygon's vertices; corrections go to a fix list (SQL / CSV) to review and apply in {database}">Edit geometry</button>
@@ -1002,7 +1002,7 @@
       <div class="small">
         <div id="ex-sec">
           <b>Export a layer</b>
-          <p class="muted">Save any shapes layer (your own, or one a tool made) as a file for ArcGIS Pro or QGIS. The layer keeps its project coordinates, with Z where it has Z.</p>
+          <p class="muted">Save any shapes layer (your own, or one a tool made) as a file for ArcGIS Pro or QGIS. The layer keeps its project coordinates, with Z where it has Z; one placed with <b>Georeference</b> is saved in its new place. Rasters are saved from their row in <b>Rasters</b> (GeoTIFF) or from <b>Georeference</b>.</p>
           <label class="block">Layer <select id="ex-layer"></select></label>
           <label class="block">As <select id="ex-fmt">
             <option value="shp">Shapefile (.zip with .shp .shx .dbf .prj)</option>
@@ -1070,17 +1070,17 @@
 
     <div class="pane-sec" data-pane="xform" hidden>
       <div class="small">
-        <p>Put a <b>layer</b> (points, lines, polygons, database layers) or a <b>raster</b> in the right place. The original numbers are never changed: the transform is applied when it is drawn and <b>Remove transform</b> puts everything back. (Models keep their own <b>Align</b> tool.)</p>
+        <p>Put a <b>raster</b> (a scanned plan, a photograph, a map) or a <b>layer</b> (points, lines, polygons, database layers) in its right place. The original numbers are never changed: the placing is applied when it is drawn and <b>Remove transform</b> puts everything back. (Models keep their own <b>Align</b> tool.)</p>
         <label class="block">Layer <select id="xf-layer"></select></label>
         <div id="xf-state" class="muted"></div>
         <div class="al-mode small">
           <b>Do</b>
-          <label><input type="radio" name="xf-mode" value="crs" checked> Reproject</label>
-          <label><input type="radio" name="xf-mode" value="move"> Move / turn / scale</label>
-          <label><input type="radio" name="xf-mode" value="warp"> Warp (control points)</label>
+          <label><input type="radio" name="xf-mode" value="warp" checked> Control points</label>
+          <label><input type="radio" name="xf-mode" value="move"> By hand (drag, turn, scale)</label>
+          <label><input type="radio" name="xf-mode" value="crs"> Reproject</label>
           <label><input type="radio" name="xf-mode" value="z"> Heights only</label>
         </div>
-        <div id="xf-crs" class="xf-box">
+        <div id="xf-crs" class="xf-box" hidden>
           <div>The numbers of this layer are in a system other than the project's (<span id="xf-projcrs"></span>), e.g. a local site grid or Greek Grid.</div>
           <label class="block">Their coordinate system
             <select id="xf-crs-how"><option value="epsg">an EPSG code</option><option value="prj">a .prj file</option></select></label>
@@ -1094,17 +1094,25 @@
             <label>Turn (° anticlockwise) <input id="xf-rot" type="number" step="any" value="0" style="width:6em"></label>
             <label>Scale <input id="xf-scale" type="number" step="any" value="1" style="width:6em"></label>
           </div>
-          <div class="muted">Turning and scaling are about the centre of the layer.</div>
+          <div class="muted">Typed numbers start from the layer's original position; turning and scaling are about its centre.</div>
+          <div class="row wrap" style="margin-top:6px">
+            <button type="button" id="xf-drag" class="small-btn" title="Move the layer with the mouse in the 3D view, from where it is now. Press Apply to keep the result.">Drag it in the view</button>
+            <button type="button" id="xf-drag-undo" class="small-btn" hidden title="Put it back where it was before you started dragging.">Start again</button>
+          </div>
+          <div id="xf-drag-help" class="muted" hidden><b>Drag</b> with the left button to move it · <b>Shift + drag</b> to turn it · <b>Ctrl + drag</b> to make it larger or smaller (both about its centre). The right button and the wheel still move the view. Nothing is kept until you press <b>Apply</b>.</div>
+          <div id="xf-drag-say" class="muted"></div>
         </div>
         <div id="xf-warp" class="xf-box" hidden>
-          <div>One line per control point: <b>from E, from N, to E, to N</b> (a point of this layer, and where it should be). Paste from a spreadsheet; commas, tabs or spaces.</div>
+          <div>A control point says: <b>this point of the layer belongs there</b>. Click them in the view, or type or paste one per line as <b>from E, from N, to E, to N</b> (commas, tabs or spaces).</div>
+          <div class="row wrap" style="margin:6px 0">
+            <button type="button" id="xf-pick" class="small-btn" title="Click a point on the layer, then click where it belongs (on a model, a point, a line, a polygon or another raster). Repeat for each control point.">Add points by clicking</button>
+            <button type="button" id="xf-pick-last" class="small-btn" title="Take away the last control point.">Remove last</button>
+          </div>
+          <div id="xf-pick-say" class="muted"></div>
           <textarea id="xf-pairs" rows="5" style="width:100%" placeholder="e.g.&#10;150.5 3476.4 375720.2 4083510.8&#10;181.2 3490.0 375751.0 4083524.1"></textarea>
           <label class="block">Method
-            <select id="xf-method">
-              <option value="similarity">Similarity: shift + turn + one scale (shapes stay shapes; 2+ points)</option>
-              <option value="affine">Affine: also stretches and shears (rubber-sheet; 3+ points, spread over an area)</option>
-              <option value="shift">Shift only (1+ points)</option>
-            </select></label>
+            <select id="xf-method"></select></label>
+          <div id="xf-method-say" class="muted"></div>
           <div id="xf-fit"></div>
         </div>
         <fieldset class="xf-box"><legend>Heights (Z)</legend>
@@ -1123,6 +1131,16 @@
           <button id="xf-reset" class="small-btn">Remove transform</button>
         </div>
         <div id="xf-msg" class="muted"></div>
+        <fieldset class="xf-box" id="xf-save" hidden><legend>Save it for use elsewhere</legend>
+          <div class="muted">For QGIS, ArcGIS or another project. It is saved as it is placed now, so press <b>Apply</b> first.</div>
+          <div id="xf-save-v" hidden><button type="button" id="xf-save-vec" class="small-btn" title="Opens Export shapes on this layer: shapefile, GeoPackage, GeoJSON or CSV, in the place you gave it.">Export this layer (shapefile, GeoPackage, GeoJSON, CSV)…</button></div>
+          <label class="block" id="xf-save-size-w">Size <select id="xf-save-size"></select></label>
+          <div class="row wrap" id="xf-save-r">
+            <button type="button" id="xf-save-tif" class="small-btn" title="One file that carries its position and the project's coordinate system. The picture is redrawn north-up in the project grid.">Save as GeoTIFF</button>
+            <button type="button" id="xf-save-world" class="small-btn" title="A small text file to put beside the original picture, with the same name. The picture itself is not changed or redrawn, so nothing is lost. Only for a placing that does not bend the picture.">Save a world file for the original</button>
+          </div>
+          <div id="xf-save-say" class="muted"></div>
+        </fieldset>
       </div>
     </div>
 

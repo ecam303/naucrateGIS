@@ -132,11 +132,11 @@ async function readRasterInProject(file, world, detail, xform = null, at = null)
   if (xform) applyRasterXform(d, xform);
   return d;
 }
-/** Re-place a raster read into the project grid: shift / scale just move its outline; turning, warping and a
+/** Georeference a raster read into the project grid: shift / scale just move its outline; turning, warping and a
  *  change of coordinate system resample it (nearest cell, so heights are never blended with no-data). */
 function applyRasterXform(d, spec) {
   const xf = makeXform(spec, projCrs());
-  d.bbox0 = [...d.bbox];
+  d.bbox0 = [...d.bbox]; d.resampled0 = !!d.resampled;       // as read, before this placing: what a world file for the original picture starts from
   const m = spec.kind === 'affine' ? spec.m : null;
   if (spec.kind) {
     if (m && Math.abs(m[1]) < 1e-12 && Math.abs(m[2]) < 1e-12 && m[0] > 0 && m[3] > 0) {
@@ -148,13 +148,13 @@ function applyRasterXform(d, spec) {
     }
   }
   if (xf.dz && d.kind === 'dem') for (let i = 0; i < d.values.length; i++) d.values[i] += xf.dz;
-  d.notes.push(`Re-placed: ${describeXform(spec)}.`);
+  d.notes.push(`Georeferenced: ${describeXform(spec)}.`);
 }
 async function readRasterReprojected(file, world, detail, at = null) {
   const d = await readRaster(file, world, detail);
   if (d.unplaced) {
     // A raster with no position (a scanned plan, a photograph). It is put where the user is looking, so it can be seen,
-    // zoomed to and then georeferenced (Re-place layer → Warp to control points). `at` is where it was put when it was
+    // zoomed to and then georeferenced (Georeference → Control points). `at` is where it was put when it was
     // first added: the project keeps that (r.unplacedAt), so it comes back to the same spot and a warp made from points
     // clicked on it stays true. Nothing is reprojected: its numbers are a placeholder, not coordinates.
     const w = d.bbox[2] - d.bbox[0], h = d.bbox[3] - d.bbox[1], o = manager.origin;
@@ -576,15 +576,14 @@ $('rs-add').onclick = async () => {
 };
 $('rs-file').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; await addRasterFiles(fs.map(f => ({ file: f }))); };
 
-/** Open Re-place layer on this raster, set to Warp to control points: the way to give a raster with no position one. */
+/** Open Georeference on this raster, set to Control points: the way to give a raster with no position one. */
 function georeferenceRaster(r) {
   zoomToRaster(r);
   openPane('xform'); renderXformPane();
   const t = xfTargets().find((x) => x.r === r);
   if (t) $('xf-layer').value = t.id;
-  const warp = document.querySelector('input[name="xf-mode"][value="warp"]');
-  if (warp) warp.checked = true;
-  showXfState(); showXfMode();
+  document.querySelector('input[name="xf-mode"][value="warp"]').checked = true;
+  xfFillFromSpec(); showXfState(); showXfMode(); showXfSave();
 }
 function zoomToRaster(r) {
   const m = rasterRT.get(r.id)?.mesh;
@@ -647,9 +646,11 @@ function centreOfFeatures(features) {
   return isFinite(x0) ? [(x0 + x1) / 2, (y0 + y1) / 2] : [0, 0];
 }
 
-// ---- Edit > Reproject / warp layer -------------------------------------------------------------
+// ---- Edit > Georeference -------------------------------------------------------------------------
 // Works on layers (shapes, database layers) and rasters. The result is a small "spec" kept on the layer
 // (q.xform / raster.xform) and applied when it is drawn; the original numbers are never touched.
+// Three ways to place something: control points fitted by a method the user chooses (xform.js GEOREF_METHODS), by hand
+// (typed numbers, or dragged in the view), or reprojecting from another coordinate system.
 const xfTargets = () => [
   ...project.queries.map(q => ({ id: `q:${q.id}`, name: q.name, q })),
   ...rasterList().map(r => ({ id: `r:${r.id}`, name: `${r.name} (raster)`, r })),
@@ -661,13 +662,24 @@ function renderXformPane() {
   const keep = $('xf-layer').value, ts = xfTargets();
   $('xf-layer').innerHTML = ts.length ? ts.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('') : '<option value="">(no layers yet)</option>';
   if (ts.some(t => t.id === keep)) $('xf-layer').value = keep;
+  if (!$('xf-method').options.length) {                       // every method can be chosen; one with too few points says how many it needs
+    $('xf-method').innerHTML = GEOREF_METHODS.map(m => `<option value="${m.id}">${esc(m.name)} (${m.need}+ point${m.need > 1 ? 's' : ''})</option>`).join('');
+    $('xf-method').value = 'helmert';
+  }
   $('xf-projcrs').textContent = crsText();
   $('xf-vproj').textContent = project?.vdatum || 'EGM2008';
-  showXfState(); showXfMode();
+  xfFillFromSpec(); showXfState(); showXfMode(); showXfSave();
+}
+/** The control points and method a layer was placed with come back when it is chosen again, so they can be added to. */
+function xfFillFromSpec() {
+  const spec = (xfTarget()?.q || xfTarget()?.r)?.xform;
+  if (!spec?.pairs?.length) return;
+  $('xf-pairs').value = spec.pairs.map(p => [...p.from, ...p.to].join(' ')).join('\n');
+  if (georefMethod(spec.method)) $('xf-method').value = georefMethod(spec.method).id;
 }
 function showXfState() {
   const t = xfTarget(), spec = (t?.q || t?.r)?.xform;
-  $('xf-state').textContent = !t ? '' : spec ? `Now: ${describeXform(spec)}. Applying again replaces it.` : 'Not changed: drawn with the numbers it has.';
+  $('xf-state').textContent = !t ? '' : spec ? `Now: ${describeXform(spec)}. Applying again replaces it.` : t.r?.unplaced ? 'Not placed yet: it has no position of its own and is shown where you were looking.' : 'Not changed: drawn with the numbers it has.';
 }
 function showXfMode() {
   const m = xfMode();
@@ -678,6 +690,8 @@ function showXfMode() {
   $('xf-vnote').textContent = v === 'ellip'
     ? 'Orthometric height = ellipsoidal height − N. Take N for the site from a geoid calculator (e.g. NOAA, ICGEM) or your GNSS base report; the viewer does not carry the EGM2008 grid (it is very large). Over a trench, N changes by millimetres.'
     : v === 'offset' ? 'Added to every height of the layer (negative to lower it).' : '';
+  if (m !== 'move') xfDragEnd();
+  if (m !== 'warp') { xfPickEnd(); xfMarksClear(); }
   if (m === 'warp') showWarpFit();
 }
 const xfDz = () => { const v = $('xf-vmode').value; return v === 'ellip' ? -(+$('xf-N').value || 0) : v === 'offset' ? (+$('xf-off').value || 0) : 0; };
@@ -691,17 +705,205 @@ function parsePairs(text) {
   return { pairs: out, bad };
 }
 function showWarpFit() {
-  const { pairs, bad } = parsePairs($('xf-pairs').value), el = $('xf-fit');
-  if (!pairs.length) { el.textContent = ''; return null; }
-  const r = solveWarp(pairs, $('xf-method').value);
-  if (r.error) { el.innerHTML = `<span class="warn">${esc(r.error)}</span>`; return null; }
-  const worst = Math.max(...r.residuals.map(x => x.err));
-  el.innerHTML = `<table class="small"><tr><th>#</th><th>dE</th><th>dN</th><th>error (m)</th></tr>${r.residuals.map((x, i) =>
-      `<tr${x.err === worst && r.n > 2 ? ' class="warn"' : ''}><td>${i + 1}</td><td>${x.dx.toFixed(3)}</td><td>${x.dy.toFixed(3)}</td><td>${x.err.toFixed(3)}</td></tr>`).join('')}</table>
-    <div><b>RMSE ${r.rmse.toFixed(3)} m</b> over ${r.n} point${r.n > 1 ? 's' : ''}${r.method !== 'shift' ? ` · turned ${r.rotation.toFixed(3)}° · scale ${r.scale.toFixed(6)}` : ''}${r.n === need(r.method) && r.method !== 'shift' ? ' · <span class="warn">only the minimum number of points: the fit cannot be checked, add more</span>' : ''}${bad.length ? ` · <span class="warn">line ${bad.join(', ')} not read</span>` : ''}</div>`;
-  return r;
-  function need(m) { return m === 'affine' ? 3 : m === 'similarity' ? 2 : 1; }
+  const { pairs, bad } = parsePairs($('xf-pairs').value), el = $('xf-fit'), M = georefMethod($('xf-method').value);
+  $('xf-method-say').textContent = M ? `${M.name}: ${M.says}. Needs ${M.need} point${M.need > 1 ? 's' : ''} or more.${M.curved ? ' It bends the layer, so a raster is redrawn (this takes a moment on a large one).' : ''}` : '';
+  xfMarksDraw(pairs);
+  const badSay = bad.length ? `<div class="warn">Line${bad.length > 1 ? 's' : ''} ${bad.join(', ')} could not be read (four numbers are needed).</div>` : '';
+  if (!pairs.length) { el.innerHTML = badSay; return null; }
+  const r = solveGeoref(pairs, M.id);
+  if (r.error) { el.innerHTML = `${badSay}<span class="warn">${esc(r.error)}</span>`; return null; }
+  const loo = r.loo, errs = loo || r.residuals.map(x => x.err), worst = Math.max(...errs);
+  const f = (v) => (Number.isFinite(v) ? v.toFixed(3) : '?');
+  el.innerHTML = `${badSay}<table class="small"><tr><th>#</th><th>dE</th><th>dN</th><th>error (m)</th>${loo ? '<th title="How far this point lands from its place when the fit is made without it.">without it (m)</th>' : ''}</tr>${r.residuals.map((x, i) =>
+      `<tr${errs[i] === worst && r.n > r.need && worst > 1e-6 ? ' class="warn"' : ''}><td>${i + 1}</td><td>${f(x.dx)}</td><td>${f(x.dy)}</td><td>${f(x.err)}</td>${loo ? `<td>${f(loo[i])}</td>` : ''}</tr>`).join('')}</table>
+    <div><b>${esc(r.name)}</b> · <b>RMSE ${r.rmse.toFixed(3)} m</b> over ${r.n} point${r.n > 1 ? 's' : ''}${r.rotation !== undefined && r.method !== 'shift' ? ` · turned ${r.rotation.toFixed(3)}° · scale ${r.scale.toFixed(6)}` : ''}${r.scaleE !== undefined ? ` · scale ${r.scaleE.toFixed(6)} E, ${r.scaleN.toFixed(6)} N` : ''}</div>
+    ${r.method === 'tps' ? `<div class="muted">A thin plate spline passes through every point, so its error is always zero and cannot show a wrong point. ${loo ? 'Read the last column instead: the largest value is marked.' : 'Add a fourth point to get a check on each.'}</div>`
+      : r.n === r.need && r.method !== 'shift' ? '<div class="warn">Only the minimum number of points: the fit cannot be checked. Add more.</div>' : ''}`;
+  return { ...r, pairs };
 }
+
+// -- control points clicked in the view --
+/** Where a click is, in project coordinates. onLayer: the click is meant for the layer being placed (a flat raster is hit on its own plane). */
+function xfClickPoint(x, y, onLayer) {
+  const t = xfTarget();
+  if (onLayer && t?.r) { const z = (t.r.z ?? 0) - manager.origin[2]; const g = groundPointAt(x, y, t.r.onDem ? undefined : z); if (g) return toAbs(g); }
+  const h = pickAt(x, y, { noSlab: true });
+  if (h?.kind === 'point') return toAbs(h.layer.local[h.index]);
+  if (h?.point) return toAbs(h.point);
+  const g = groundPointAt(x, y); return g ? toAbs(g) : null;
+}
+function xfPickSay() {
+  const n = parsePairs($('xf-pairs').value).pairs.length;
+  $('xf-pick').textContent = xfPick ? 'Stop clicking' : 'Add points by clicking';
+  $('xf-pick-say').innerHTML = !xfPick ? '' : xfPick.step === 0 ? `<b>Point ${n + 1}, first click:</b> the point on the layer.` : `<b>Point ${n + 1}, second click:</b> where that point belongs.`;
+}
+function xfPickStart() {
+  if (xfPick) return xfPickEnd();
+  if (!xfTarget()) { $('xf-msg').innerHTML = '<span class="warn">Choose a layer first.</span>'; return; }
+  xfDragEnd(); xfPick = { step: 0, from: null }; setPickCursor(true); xfPickSay();
+}
+function xfPickEnd() { if (!xfPick) return; xfPick = null; setPickCursor(false); xfPickSay(); }
+function xfPickClick(x, y) {
+  if (currentPane !== 'xform' || xfMode() !== 'warp') return xfPickEnd();
+  const p = xfClickPoint(x, y, xfPick.step === 0);
+  if (!p) { $('xf-pick-say').innerHTML = '<span class="warn">Nothing under that click. Try again.</span>'; return; }
+  if (xfPick.step === 0) {
+    // the layer is drawn through the placing it has now; a control point is in its ORIGINAL numbers, so go back through it
+    const o = xfTarget().q || xfTarget().r; let from = [p[0], p[1]];
+    if (o.xform?.kind) { try { const inv = makeXform(o.xform, projCrs()).inv; if (inv) from = inv(p[0], p[1]); } catch { /* drawn as it is */ } }
+    xfPick.from = from; xfPick.step = 1;
+  } else {
+    const f = xfPick.from, n = (v) => +v.toFixed(4);
+    $('xf-pairs').value = ($('xf-pairs').value.trim() ? $('xf-pairs').value.replace(/\s+$/, '') + '\n' : '') + [n(f[0]), n(f[1]), n(p[0]), n(p[1])].join(' ');
+    xfPick.step = 0; xfPick.from = null; showWarpFit();
+  }
+  xfPickSay(); xfMarksDraw(parsePairs($('xf-pairs').value).pairs);
+}
+function xfPickRemoveLast() {
+  const ls = $('xf-pairs').value.split(/\r?\n/).filter(l => l.trim());
+  if (xfPick?.step === 1) { xfPick.step = 0; xfPick.from = null; } else ls.pop();
+  $('xf-pairs').value = ls.join('\n'); showWarpFit(); xfPickSay();
+}
+/** Small marks in the view: where each control point is on the layer now (orange) and where it belongs (green). */
+function xfMarksClear() { if (!xfMarks) return; overlay.remove(xfMarks); xfMarks.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); xfMarks = null; }
+function xfMarksDraw(pairs) {
+  xfMarksClear();
+  const t = xfTarget(); if (!t || currentPane !== 'xform' || xfMode() !== 'warp' || !(pairs.length || xfPick?.from)) return;
+  const o = manager.origin, obj = t.q || t.r, z = t.r ? (t.r.z ?? 0) - o[2] + 0.05 : controls.target.z;
+  let fwd = (x, y) => [x, y]; if (obj.xform?.kind) { try { fwd = makeXform(obj.xform, projCrs()).fwd; } catch { /* as typed */ } }
+  const A = [], B = [], L = [];
+  for (const p of [...pairs, ...(xfPick?.from ? [{ from: xfPick.from }] : [])]) {
+    const a = fwd(p.from[0], p.from[1]); A.push(a[0] - o[0], a[1] - o[1], z);
+    if (p.to) { B.push(p.to[0] - o[0], p.to[1] - o[1], z); L.push(a[0] - o[0], a[1] - o[1], z, p.to[0] - o[0], p.to[1] - o[1], z); }
+  }
+  const pts = (arr, color) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); const m = new THREE.Points(g, new THREE.PointsMaterial({ color, size: 9, sizeAttenuation: false, depthTest: false })); m.renderOrder = 50; return m; };
+  xfMarks = new THREE.Group(); xfMarks.userData.noPick = true;
+  xfMarks.add(pts(A, 0xff7a00)); if (B.length) xfMarks.add(pts(B, 0x1fa34a));
+  if (L.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x1fa34a, depthTest: false })); l.renderOrder = 49; xfMarks.add(l); }
+  overlay.add(xfMarks);
+}
+
+// -- placing by hand: drag in the view --
+// The drawn objects of the layer are moved as a whole while dragging (a preview: a matrix on the objects), from where the
+// layer is NOW. Apply turns the result into the layer's transform: the drag after the affine it already had.
+function xfDragObjects(t) {
+  if (t.r) { const m = rasterRT.get(t.r.id)?.mesh; return m ? [m] : []; }
+  const rt = queryRuntime.get(t.q.id); return [rt?.mesh, rt?.lines, rt?.fill].filter(Boolean);
+}
+function xfDragCentre(t) {
+  if (t.r) { const b = rasterRT.get(t.r.id)?.data?.bbox; return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null; }
+  const b = runtimeFocusBox(queryRuntime.get(t.q.id)); if (b.isEmpty()) return null;
+  return [(b.min.x + b.max.x) / 2 + manager.origin[0], (b.min.y + b.max.y) / 2 + manager.origin[1]];
+}
+function xfDragStart() {
+  if (xfDrag) return xfDragEnd();
+  const t = xfTarget(), say = (m) => { $('xf-drag-say').innerHTML = `<span class="warn">${esc(m)}</span>`; };
+  if (!t) return say('Choose a layer first.');
+  const spec = (t.q || t.r).xform;
+  if (spec?.kind && spec.kind !== 'affine') return say('This layer is placed by a fit that bends it or by a change of coordinate system, and that cannot be dragged further. Use Remove transform first, or add control points.');
+  const objs = xfDragObjects(t), c = xfDragCentre(t);
+  if (!objs.length || !c) return say('This layer is not drawn yet, so there is nothing to drag. Show it first.');
+  xfPickEnd();
+  for (const o of objs) { o.updateMatrix(); o.userData.xfBase = o.matrix.clone(); o.matrixAutoUpdate = false; }
+  xfDrag = { id: t.id, m: [1, 0, 0, 1, 0, 0], objs, centre: c, z: t.r && !t.r.onDem ? (t.r.z ?? 0) - manager.origin[2] : undefined, down: null };
+  xfDragShow();
+}
+function xfDragPreview() {
+  const [a, b, c, d, tx, ty] = xfDrag.m, o = manager.origin;
+  const P = new THREE.Matrix4().set(a, b, 0, tx + a * o[0] + b * o[1] - o[0], c, d, 0, ty + c * o[0] + d * o[1] - o[1], 0, 0, 1, 0, 0, 0, 0, 1);
+  for (const ob of xfDrag.objs) { ob.matrix.multiplyMatrices(P, ob.userData.xfBase); ob.matrixWorldNeedsUpdate = true; }
+  requestRender();
+}
+function xfDragShow() {
+  const on = !!xfDrag;
+  $('xf-drag').textContent = on ? 'Stop dragging' : 'Drag it in the view'; $('xf-drag-help').hidden = !on; $('xf-drag-undo').hidden = !on;
+  canvas.style.cursor = on ? 'move' : '';
+  if (!on) { $('xf-drag-say').textContent = ''; return; }
+  const p = affineParts(xfDrag.m, xfDrag.centre), still = xfDrag.m.every((v, i) => Math.abs(v - [1, 0, 0, 1, 0, 0][i]) < 1e-12);
+  $('xf-drag-say').innerHTML = still ? 'Not moved yet.' : `Moved <b>${p.dE.toFixed(3)} E, ${p.dN.toFixed(3)} N</b> · turned <b>${p.rot.toFixed(2)}°</b> · scale <b>${p.scale.toFixed(4)}</b>. Press <b>Apply</b> to keep it.`;
+}
+function xfDragEnd() {
+  if (!xfDrag) return;
+  for (const o of xfDrag.objs) { if (o.userData.xfBase) { o.matrix.copy(o.userData.xfBase); delete o.userData.xfBase; } o.matrixAutoUpdate = true; o.matrixWorldNeedsUpdate = true; }
+  xfDrag = null; controls.enabled = true; xfDragShow(); requestRender();
+}
+function xfDragReset() { if (!xfDrag) return; xfDrag.m = [1, 0, 0, 1, 0, 0]; xfDragPreview(); xfDragShow(); }
+/** Everything that takes over clicks or moves things for show is put away (another pane was opened, or this one closed). */
+function xfStopInteractive() { xfDragEnd(); xfPickEnd(); xfMarksClear(); }
+canvas.addEventListener('pointerdown', (e) => {
+  if (!xfDrag || e.button !== 0) return;
+  if (currentPane !== 'xform') return xfStopInteractive();
+  const g = groundPointAt(e.clientX, e.clientY, xfDrag.z); if (!g) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  const s = toAbs(g), c = [...xfDrag.centre]; const cc = [xfDrag.m[0] * c[0] + xfDrag.m[1] * c[1] + xfDrag.m[4], xfDrag.m[2] * c[0] + xfDrag.m[3] * c[1] + xfDrag.m[5]];
+  xfDrag.down = { s, m0: [...xfDrag.m], c: cc, how: e.shiftKey ? 'turn' : (e.ctrlKey || e.metaKey || e.altKey) ? 'scale' : 'move', z: g.z };
+  controls.enabled = false; try { canvas.setPointerCapture(e.pointerId); } catch { /* */ }
+}, true);
+canvas.addEventListener('pointermove', (e) => {
+  const d = xfDrag?.down; if (!d) return;
+  e.stopImmediatePropagation();
+  const g = groundPointAt(e.clientX, e.clientY, d.z); if (!g) return;
+  const p = toAbs(g);
+  let op;
+  if (d.how === 'move') op = [1, 0, 0, 1, p[0] - d.s[0], p[1] - d.s[1]];
+  else if (d.how === 'turn') op = manualAffine({ rot: (Math.atan2(p[1] - d.c[1], p[0] - d.c[0]) - Math.atan2(d.s[1] - d.c[1], d.s[0] - d.c[0])) * 180 / Math.PI, about: d.c });
+  else { const r0 = Math.hypot(d.s[0] - d.c[0], d.s[1] - d.c[1]), r1 = Math.hypot(p[0] - d.c[0], p[1] - d.c[1]); if (r0 < 1e-9 || r1 < 1e-9) return; op = manualAffine({ scale: r1 / r0, about: d.c }); }
+  xfDrag.m = composeAffine(op, d.m0); xfDragPreview(); xfDragShow();
+}, true);
+canvas.addEventListener('pointerup', (e) => {
+  if (!xfDrag?.down) return;
+  e.stopImmediatePropagation(); xfDrag.down = null; controls.enabled = true; downAt = null;
+  try { canvas.releasePointerCapture(e.pointerId); } catch { /* */ }
+}, true);
+
+// -- saving a georeferenced raster for use elsewhere --
+const XF_SAVE_MAX = 4096;                                    // cells along the longer side: what the GeoTIFF writer and the raster tools are sized for
+function showXfSave() {
+  const t = xfTarget(), r = t?.r, d = r && rasterRT.get(r.id)?.data;
+  $('xf-save').hidden = !t; $('xf-save-v').hidden = !t?.q; $('xf-save-r').hidden = !r; $('xf-save-size-w').hidden = !r; if (!r) return;
+  const keep = $('xf-save-size').value, W = d?.srcWidth || 0, H = d?.srcHeight || 0, k = Math.min(1, XF_SAVE_MAX / Math.max(W, H, 1));
+  const full = [Math.round(W * k), Math.round(H * k)];
+  $('xf-save-size').innerHTML = d ? `<option value="shown">as shown here (${d.width} × ${d.height} cells)</option>`
+    + (!r.derived && Math.max(W, H) > Math.max(d.width, d.height) ? `<option value="full">${k < 1 ? 'largest that can be written' : 'full size of the original'} (${full[0]} × ${full[1]} cells)</option>` : '') : '<option value="shown">(not loaded yet)</option>';
+  if ([...$('xf-save-size').options].some(o => o.value === keep)) $('xf-save-size').value = keep; else if ($('xf-save-size').options.length > 1) $('xf-save-size').value = 'full';
+}
+const xfSaveBase = (r) => (r.name || 'raster').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[^\w.-]+/g, '_');
+function xfSaveCheck() {
+  const t = xfTarget(), say = (m, bad) => { $('xf-save-say').innerHTML = bad ? `<span class="warn">${esc(m)}</span>` : esc(m); return null; };
+  if (!t?.r) return say('Choose a raster first.', true);
+  const d = rasterRT.get(t.r.id)?.data; if (!d) return say('This raster is not loaded yet.', true);
+  if (xfDrag) return say('You are dragging it: press Apply first, so that what is saved is what you see.', true);
+  if (t.r.unplaced && !t.r.xform) return say('This raster is not placed yet. Georeference it first: saved now, it would only carry the spot where it happens to be shown.', true);
+  return { r: t.r, d, say };
+}
+async function xfSaveTif() {
+  const c = xfSaveCheck(); if (!c) return;
+  let d = c.d;
+  try {
+    if ($('xf-save-size').value === 'full') {
+      c.say('Reading the original at full size…');
+      const { file, world } = await rasterFiles(c.r, true);
+      d = await readRasterInProject(file, world, Math.min(XF_SAVE_MAX, Math.max(c.d.srcWidth, c.d.srcHeight)), c.r.xform, c.r.unplacedAt || null);
+    }
+    const crs = projCrs(), name = `${xfSaveBase(c.r)}_georeferenced.tif`;
+    downloadBytes(name, new Uint8Array(writeGeoTiff(d, crs || null)), 'image/tiff');
+    logChange('georeferenced raster saved', `${c.r.name} → ${name}`);
+    c.say(`Saved ${name}: ${d.width} × ${d.height} cells, ${((d.bbox[2] - d.bbox[0]) / d.width).toFixed(4)} m each, ${crs ? 'EPSG:' + crs : 'with no coordinate system (the project has none)'}.${d.resampled ? ' The picture was redrawn to lie north-up in the project grid.' : ''}`);
+  } catch (e) { c.say(`It could not be saved: ${e.message}`, true); }
+}
+function xfSaveWorld() {
+  const c = xfSaveCheck(); if (!c) return;
+  const spec = c.r.xform, d = c.d;
+  if (c.r.derived) return c.say('This raster was made here and has no picture file of its own to put a world file beside. Save it as a GeoTIFF.', true);
+  if (spec?.kind && spec.kind !== 'affine') return c.say(`A world file can move, turn, scale and shear a picture, but not bend it or change its coordinate system, and this raster is placed by ${spec.kind === 'gcp' ? (georefMethod(spec.method)?.name || 'a bending fit') : 'a change of coordinate system'}. Save it as a GeoTIFF.`, true);
+  if (spec?.kind ? d.resampled0 : d.resampled) return c.say('This raster was reprojected when it was read, so its cells are no longer the picture\'s own pixels. Save it as a GeoTIFF.', true);
+  const n = worldFileNumbers(spec?.kind ? d.bbox0 : d.bbox, d.srcWidth || d.width, d.srcHeight || d.height, spec?.kind ? spec.m : null);
+  const ext = worldFileExt(c.r.name), name = `${(c.r.name || 'raster').replace(/\.[a-z0-9]{2,5}$/i, '')}.${ext}`, crs = projCrs();
+  downloadBytes(name, new TextEncoder().encode(worldFileText(n)), 'text/plain');
+  logChange('world file saved', `${c.r.name} → ${name}`);
+  c.say(`Saved ${name}. Put it in the same folder as ${c.r.name}, with the same name: the picture then opens in its place in QGIS or ArcGIS, unchanged. A world file does not say which coordinate system it is in: tell the other program it is ${crs ? 'EPSG:' + crs : 'your site grid'}.`);
+}
+
 async function applyXform() {
   const t = xfTarget(), msg = (m, bad) => { $('xf-msg').innerHTML = bad ? `<span class="warn">${esc(m)}</span>` : esc(m); };
   if (!t) return msg('Choose a layer first.', true);
@@ -710,13 +912,24 @@ async function applyXform() {
   if (mode === 'crs') {
     if ($('xf-crs-how').value === 'epsg') { const e = +$('xf-epsg').value; if (!e) return msg('Type the EPSG code of the layer\'s coordinates.', true); spec = { kind: 'crs', epsg: e, name: `EPSG:${e}` }; }
     else { const f = $('xf-prj').files?.[0]; if (!f) return msg('Choose the .prj file.', true); spec = { kind: 'crs', prjText: await f.text(), name: f.name }; }
+  } else if (mode === 'move' && xfDrag && xfDrag.id === t.id) {
+    // dragged in the view: the drag comes after whatever straight placing the layer already had
+    const had = (t.q || t.r).xform, m = composeAffine(xfDrag.m, had?.kind === 'affine' ? had.m : [1, 0, 0, 1, 0, 0]);
+    const c0 = (t.q ? queryRuntime.get(t.q.id)?.centre0 : null) || rasterCentre(t.r || {}) || xfDrag.centre, p = affineParts(m, c0);
+    spec = { kind: 'affine', m, how: `placed by hand: moved ${p.dE.toFixed(3)} E, ${p.dN.toFixed(3)} N, turned ${p.rot.toFixed(2)}°, scale ${p.scale.toFixed(4)}` };
+    if (had?.dz && !dz) spec.dz = had.dz;
+    xfDragEnd();
   } else if (mode === 'move') {
     const ex = (t.q ? queryRuntime.get(t.q.id)?.centre0 : null) || (t.r ? rasterCentre(t.r) : null) || [0, 0];
     const m = manualAffine({ dE: +$('xf-dE').value || 0, dN: +$('xf-dN').value || 0, rot: +$('xf-rot').value || 0, scale: +$('xf-scale').value || 1, about: ex });
     spec = { kind: 'affine', m, how: `moved ${(+$('xf-dE').value || 0)} E, ${(+$('xf-dN').value || 0)} N, turned ${+$('xf-rot').value || 0}°, scale ${+$('xf-scale').value || 1}` };
   } else if (mode === 'warp') {
     const r = showWarpFit(); if (!r) return msg('Fix the control points first (see the table).', true);
-    spec = { kind: 'affine', m: r.m, how: `warped to ${r.n} control point${r.n > 1 ? 's' : ''} (${r.method}, RMSE ${r.rmse.toFixed(3)} m)`, rmse: r.rmse };
+    const how = `georeferenced with ${r.n} control point${r.n > 1 ? 's' : ''} (${r.name}, RMSE ${r.rmse.toFixed(3)} m)`;
+    // a straight-line method is kept as its six numbers (a raster is then only moved, not redrawn); a bending one keeps the
+    // points and is fitted again when the layer is drawn. Both keep the points and the method, so the pane can show them again.
+    spec = r.m ? { kind: 'affine', m: r.m, how, rmse: r.rmse, method: r.method, pairs: r.pairs } : { kind: 'gcp', method: r.method, pairs: r.pairs, how, rmse: r.rmse };
+    xfPickEnd();
   } else {
     if (!dz) return msg('Choose how the heights differ (and type N or the offset).', true);
     spec = { dz };
@@ -725,7 +938,7 @@ async function applyXform() {
   if (spec.kind === 'crs') await crsBook();                 // the layer may be in any grid of the register
   try { makeXform(spec, projCrs()); } catch (e) { return msg(e.message, true); }
   if (t.q) {
-    t.q.xform = spec; markDirty(); logChange('layer re-placed', `${t.q.name}: ${describeXform(spec)}`);
+    t.q.xform = spec; markDirty(); logChange('layer georeferenced', `${t.q.name}: ${describeXform(spec)}`);
     await runQuery(t.q); renderQueries();
     const rt = queryRuntime.get(t.q.id);
     if (rt?.error) return msg(`error: ${rt.error}`, true);
@@ -733,26 +946,31 @@ async function applyXform() {
     const far = layerFarFromModels(rt.features);
     msg(`Applied: ${describeXform(spec)}.${far ? ` ⚠ It still lies about ${far >= 1000 ? (far / 1000).toFixed(1) + ' km' : Math.round(far) + ' m'} from your models.` : ''}`, !!far);
   } else {
-    t.r.xform = spec; markDirty(); logChange('raster re-placed', `${t.r.name}: ${describeXform(spec)}`);
+    t.r.xform = spec; markDirty(); logChange('raster georeferenced', `${t.r.name}: ${describeXform(spec)}`);
     await loadRaster(t.r, false);
     msg(rasterRT.get(t.r.id)?.error ? `error: ${rasterRT.get(t.r.id).error}` : `Applied: ${describeXform(spec)}.`, !!rasterRT.get(t.r.id)?.error);
   }
-  showXfState();
+  showXfState(); if (mode === 'warp') xfMarksDraw(spec.pairs || []); showXfSave();
 }
 const rasterCentre = (r) => { const b = rasterRT.get(r.id)?.data?.bbox0 || rasterRT.get(r.id)?.data?.bbox; return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null; };
 async function resetXform() {
   const t = xfTarget(); if (!t) return;
   const o = t.q || t.r; if (!o.xform) { $('xf-msg').textContent = 'This layer has no transform.'; return; }
+  xfDragEnd();
   delete o.xform; markDirty(); logChange('layer transform removed', t.name);
   if (t.q) { await runQuery(t.q); renderQueries(); } else await loadRaster(t.r, false);
-  $('xf-msg').textContent = 'Removed: the layer is drawn with its original numbers again.'; showXfState();
+  $('xf-msg').textContent = 'Removed: the layer is drawn with its original numbers again.'; showXfState(); showXfSave(); if (xfMode() === 'warp') showWarpFit();
 }
 $('btn-xform').onclick = () => openPane('xform');
-$('xf-layer').onchange = () => { showXfState(); $('xf-msg').textContent = ''; };
+$('xf-layer').onchange = () => { xfStopInteractive(); xfFillFromSpec(); showXfState(); $('xf-msg').textContent = ''; $('xf-save-say').textContent = ''; showXfSave(); if (xfMode() === 'warp') showWarpFit(); };
 document.querySelectorAll('input[name="xf-mode"]').forEach(r => r.onchange = showXfMode);
 for (const id of ['xf-crs-how', 'xf-vmode']) $(id).onchange = showXfMode;
 $('xf-pairs').oninput = showWarpFit; $('xf-method').onchange = showWarpFit;
+$('xf-pick').onclick = xfPickStart; $('xf-pick-last').onclick = xfPickRemoveLast;
+$('xf-drag').onclick = xfDragStart; $('xf-drag-undo').onclick = xfDragReset;
 $('xf-apply').onclick = applyXform; $('xf-reset').onclick = resetXform;
+$('xf-save-tif').onclick = xfSaveTif; $('xf-save-world').onclick = xfSaveWorld;
+$('xf-save-vec').onclick = () => { const q = xfTarget()?.q; if (!q) return; if (!geoFeatures(q).length) { $('xf-save-say').innerHTML = '<span class="warn">This layer has nothing loaded to export. Show it first.</span>'; return; } openPane('export'); const s = $('ex-layer'); s.value = q.id; s.dispatchEvent(new Event('change')); };
 
 // ---- Contours from a DEM ------------------------------------------------------------------------
 // The result is an ordinary shapes layer (lines with Z = the level), so it can be styled, labelled, hidden,
@@ -802,7 +1020,18 @@ $('ct-go').onclick = makeContours;
 // ---- Vector and raster tools (geotools.js) --------------------------------------------------------
 // Results are ordinary layers (vector) or rasters kept as a recipe (hillshade, slope, aspect, clip, difference), so
 // they are worked out again when the project is opened and follow their source.
-const geoFeatures = (q) => project.localLayers?.[q.id]?.features || queryRuntime.get(q.id)?.features || [];
+// The features of a layer for the tools and for export. A layer of the project's own (a shapefile that was added, a result of a
+// tool) keeps its ORIGINAL numbers; when it has been placed with Georeference, the tools and an export must see it where it is
+// drawn, so the placing is applied here (once for each placing: bending a large layer through a spline takes a moment).
+const geoPlaced = new WeakMap();
+const geoFeatures = (q) => {
+  const own = project.localLayers?.[q.id]?.features;
+  if (!own) return queryRuntime.get(q.id)?.features || [];        // a database layer: already placed when it was read
+  if (!q.xform) return own;
+  const had = geoPlaced.get(q); if (had && had.spec === q.xform && had.own === own) return had.out;
+  let out = own; try { out = applyToFeatures(own, makeXform(q.xform, projCrs())); } catch { /* a placing that cannot be made: as they are */ }
+  geoPlaced.set(q, { spec: q.xform, own, out }); return out;
+};
 const toolLayers = () => project.queries.filter(q => geoFeatures(q).length);
 const GT = {
   buffer:    { a: 'Layer to buffer', vec: true, show: ['dist', 'dissolve'], help: 'A zone of the distance round each feature (polygons also shrink with a negative distance). Result: polygons.' },

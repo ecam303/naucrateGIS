@@ -227,6 +227,7 @@ function worldPickClick(x, y) {
 }
 async function onClick(x, y) {
   if (worldPick) { worldPickClick(x, y); return; }
+  if (xfPick) { xfPickClick(x, y); return; }                      // Georeference: a control point clicked
   if (fitting()) { const h = pickAt(x, y, { noSlab: true }); if (h?.kind === 'mesh') fitClick({ point: h.point, normal: h.normal }); return; }
   if (tool === 'crop' && lasso) { addLassoPoint(x, y); return; }
   if (tool === 'lasso') { lsAdd(x, y); return; }

@@ -53,7 +53,7 @@ import * as RL from './relief.js';
 import { rasterInfoHTML } from './rasterinfo.js';
 import * as FC from './fieldcalc.js';
 import * as G from './geotools.js';
-import { solveWarp, manualAffine, makeXform, applyToFeatures, describeXform } from './xform.js';
+import { solveWarp, solveGeoref, GEOREF_METHODS, georefMethod, composeAffine, affineParts, worldFileNumbers, worldFileText, worldFileExt, manualAffine, makeXform, applyToFeatures, describeXform } from './xform.js';
 import { crsFromEpsg, projectGeographic, toGeographic } from './proj.js';
 import { createNavigator } from './navigator.js';
 import { createScaleBar } from './scalebar.js';
@@ -143,6 +143,7 @@ const world = new THREE.Group();          // models (local frame)
 let targetHover = null;                   // Align targets: { pos, pts } for the name-on-hover test
 let targetsOn = false;                    // Align → known points: temporary target dots shown
 const overlay = new THREE.Group();        // query points, measurements, section lines
+let xfDrag = null, xfPick = null, xfMarks = null;   // Georeference (part 10): a layer being dragged by hand, control points being clicked, their marks; here because panes are opened before part 10 is read
 scene.add(world, overlay);
 // IKAROS raster tiles (10c). Declared here, not in 10c, because the first frame is drawn while this part runs, before
 // 10c's declarations exist, and renderFrame's syncRasterTiles reads tileStates.

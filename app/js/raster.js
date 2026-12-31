@@ -24,7 +24,7 @@ import { fromBlob } from '../vendor/geotiff.js';
  *  plan of a thousand pixels is ten metres across, the size of a trench and not of an island. The number means nothing
  *  else: georeferencing replaces it. */
 export const UNPLACED_M_PER_PX = 0.01;
-const unplacedNote = (name) => `${name} has no position (no GeoTIFF tags and no world file). It is shown where you were looking, at 1 cm for each pixel, so that you can see it: put it in its place with Re-place layer → Warp to control points.`;
+const unplacedNote = (name) => `${name} has no position (no GeoTIFF tags and no world file). It is shown where you were looking, at 1 cm for each pixel, so that you can see it: put it in its place with Georeference (control points, or drag it by hand).`;
 
 /** Read a world file: 6 lines A D B E C F. x = A*col + B*row + C, y = D*col + E*row + F, with
  *  C, F the centre of the top-left pixel. Returns { A, D, B, E, C, F }. */
@@ -223,6 +223,7 @@ export function warpRaster(d, fromSrc, toSrc) {
     const [E, N] = fromSrc(x, y);
     E0 = Math.min(E0, E); E1 = Math.max(E1, E); N0 = Math.min(N0, N); N1 = Math.max(N1, N);
   }
+  d.resampled = true;                                  // its cells are no longer the picture's own pixels (a world file cannot describe it)
   const W = d.width, H = d.height, dem = d.kind === 'dem';
   const vals = dem ? new Float32Array(W * H).fill(NaN) : null, rgba = dem ? null : new Uint8ClampedArray(W * H * 4);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {

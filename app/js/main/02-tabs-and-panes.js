@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 const PANE_TITLES = { viewshed: 'Viewshed and line of sight', lasso: 'Lasso: what is inside an outline', tables: 'Tables (spreadsheets and old databases)', timeline: 'Timeline', draw: 'Draw new shapes', export: 'Export a layer', changelog: 'Change log', layout: 'Layout', heatmap: '{Find} density', health: 'Project health', dupes: 'Duplicate models', scatter: '{Find} scatter statistics', worklist: 'Work list', tools: 'Analysis', crop: 'Crop / divide model', geomedit: 'Edit geometry', rasters: 'Rasters', shapes: 'Shapes (shapefile / GeoPackage)', align: 'Align by point pairs', volume: 'Calculate volume', symbology: 'Symbology', query: 'Query builder',
                       bulk: '{Bulks}', add3d: 'Add 3D files', bookmarks: 'Saved views', attrs: 'Attribute table', settings: 'Settings',
-                      architecture: 'Architecture: reconstructions', microplace: 'Place a micromorphology sample', xform: 'Reproject / warp layer', contours: 'Contours from DEM', geotools: 'Vector and raster tools' };
+                      architecture: 'Architecture: reconstructions', microplace: 'Place a micromorphology sample', xform: 'Georeference', contours: 'Contours from DEM', geotools: 'Vector and raster tools' };
 const TAB_PANE = { analysis: 'tools', edit: 'crop', worklist: 'worklist', symbology: 'symbology', query: 'query', layout: 'layout', annot: 'annot', landscape: 'landscape' };
 PANE_TITLES.annot = 'Annotations: notes on the models';
 PANE_TITLES.landscape = 'Landscape studies';
@@ -13,6 +13,7 @@ let currentPane = null;
 function openPane(name) { const p = currentPane; if (p && p !== name && resultTools[p]?.has()) { guardResults(p).then(r => { if (r !== 'cancel') openPaneNow(name); }); return; } openPaneNow(name); }
 function openPaneNow(name) {
   if (name !== 'viewshed' && tool === 'viewshed') { currentPane = name; setTool('select'); }   // the viewpoint and target clicks belong to the Viewshed pane
+  if (name !== 'xform') xfStopInteractive();        // a layer being dragged or control points being clicked belong to Georeference
   currentPane = name;
   $('pane').hidden = false;
   $('pane-title').textContent = say(PANE_TITLES[name] || name);
@@ -68,6 +69,7 @@ function clearEditTemporaries() {
 }
 function closePane() { const p = currentPane; if (p && resultTools[p]?.has()) { guardResults(p).then(r => { if (r !== 'cancel') closePaneNow(); }); return; } closePaneNow(); }
 function closePaneNow() {
+  if (currentPane === 'xform') xfStopInteractive();
   if (['align', 'crop', 'geomedit'].includes(currentPane)) clearEditTemporaries();
   $('pane').hidden = true;
   if (currentPane === 'crop' && divideGuide) { const was = currentPane; currentPane = null; updateDivideGuide(); currentPane = was; }
