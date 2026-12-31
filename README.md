@@ -7,9 +7,9 @@ Naucrate GIS opens the folder that holds your 3D models (photogrammetry of conte
 excavation records over them, and gives you the tools of a GIS and of an excavation archive in one view: pop-ups,
 symbology, queries, sections, the Harris matrix, volumes, find maps, charts and layouts for print.
 
-- **Nothing is uploaded.** The program runs on your computer (`127.0.0.1`). Your models are read where they are.
+- **Nothing is uploaded.** The program runs on your computer (`127.0.0.1`). Your models are read where they are. A cache allows for a limited offline option.
 - **Your files are never changed.** Alignments, cuts and links are kept in a small project file and replayed.
-- **Your database is only read.** Any PostgreSQL / PostGIS database, or none: spreadsheets work too.
+- **Your database is only read.** Any PostgreSQL / PostGIS database, or none: spreadsheets work too. Access and Filemaker support are coming soon.
 
 ![The program with a made-up site open](docs/guide/img/overview.png)
 
