@@ -80,6 +80,10 @@ own is shown where you were looking, marked *not placed yet*, with a *Georeferen
 | **Reproject** | the layer's numbers are in another coordinate system (a local site grid, the Greek Grid) |
 | **Heights only** | the layer's heights are on another height system |
 
+**A picture from a file.** *Add a picture from a file…* in the pane takes a PNG, JPEG, WebP or TIFF that has no
+position (a scanned plan, a photograph of a drawing, a map), adds it to the project's rasters and opens the pane on it.
+A GeoTIFF or a picture with a world file can be chosen too.
+
 **Control points.** A control point is a pair: a point of the layer, and where it belongs. Press *Add points by
 clicking*, click the point on the layer, then click where it belongs (on a model, a point, a line, a polygon or another
 raster); repeat. Or type or paste them, one per line: `from E, from N, to E, to N`. Orange marks show the points on the

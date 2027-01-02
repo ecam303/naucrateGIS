@@ -564,17 +564,23 @@ async function addShapefiles(files, opts = {}) {
   if (done.length && !problems.length && !opts.stay) showTab('project');
 }
 
-$('rs-add').onclick = async () => {
+// Choosing raster files: from the Rasters pane, and from Georeference ("Add a picture from a file…"), which then opens on the
+// picture that was added. `then` is called with the rasters that are new.
+let rasterPickThen = null;
+async function pickRasterFiles(then = null) {
+  const before = new Set(rasterList().map(r => r.id)), fresh = () => rasterList().filter(r => !before.has(r.id));
   if (window.showOpenFilePicker) {
     try {
       const hs = await window.showOpenFilePicker({ multiple: true, id: 'web3dgis-raster', types: [{ description: 'Rasters and world files',
         accept: { 'image/tiff': ['.tif', '.tiff'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'], 'image/webp': ['.webp'],
                   'text/plain': ['.jgw', '.pgw', '.tfw', '.wld', '.jpgw', '.pngw', '.tifw'] } }] });
       await addRasterFiles(await Promise.all(hs.map(async h => ({ file: await h.getFile(), handle: h }))));
+      then?.(fresh());
     } catch (e) { if (e.name !== 'AbortError') alertError(e); }
-  } else $('rs-file').click();
-};
-$('rs-file').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; await addRasterFiles(fs.map(f => ({ file: f }))); };
+  } else { rasterPickThen = then ? () => then(fresh()) : null; $('rs-file').click(); }
+}
+$('rs-add').onclick = () => pickRasterFiles();
+$('rs-file').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; const then = rasterPickThen; rasterPickThen = null; await addRasterFiles(fs.map(f => ({ file: f }))); then?.(); };
 
 /** Open Georeference on this raster, set to Control points: the way to give a raster with no position one. */
 function georeferenceRaster(r) {
@@ -966,6 +972,16 @@ $('xf-layer').onchange = () => { xfStopInteractive(); xfFillFromSpec(); showXfSt
 document.querySelectorAll('input[name="xf-mode"]').forEach(r => r.onchange = showXfMode);
 for (const id of ['xf-crs-how', 'xf-vmode']) $(id).onchange = showXfMode;
 $('xf-pairs').oninput = showWarpFit; $('xf-method').onchange = showWarpFit;
+$('xf-add').onclick = () => {
+  if (!project) { $('xf-msg').innerHTML = '<span class="warn">Open or make a project first.</span>'; return; }
+  pickRasterFiles((added) => {
+    if (!added.length) { $('xf-msg').innerHTML = '<span class="warn">No picture was added. ' + esc($('rs-msg').textContent || '') + '</span>'; return; }
+    const r = added.find(x => x.unplaced) || added[0];
+    georeferenceRaster(r);                                      // the pane on it, on Control points
+    $('xf-msg').textContent = r.unplaced ? `${r.name} is added and shown where you were looking. Give it control points, or drag it into place (By hand).`
+      : `${r.name} is added. It came with a position of its own; georeference it only if that is wrong.`;
+  });
+};
 $('xf-pick').onclick = xfPickStart; $('xf-pick-last').onclick = xfPickRemoveLast;
 $('xf-drag').onclick = xfDragStart; $('xf-drag-undo').onclick = xfDragReset;
 $('xf-apply').onclick = applyXform; $('xf-reset').onclick = resetXform;
